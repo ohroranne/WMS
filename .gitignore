@@ -1,0 +1,44 @@
+# 의존성 (설치하면 자동 생성되는 외부 코드 — 기록 불필요)
+/node_modules
+
+# Next.js 빌드 산출물
+/.next
+/out
+/build
+/dist
+
+# 환경변수 (비밀번호·시크릿 포함 — 절대 기록 금지)
+.env
+.env*.local
+
+# 영수증·물품 사진 업로드 (사내 디스크 보관, git에 넣지 않음)
+/data/uploads
+
+# DB 백업 파일
+/backup
+
+# 로그
+*.log
+npm-debug.log*
+
+# Word 임시 잠금 파일 (~$로 시작하는 파일)
+~$*
+
+# Hammoc IDE 세션 내부 파일 (개인 작업환경)
+/.hammoc/
+
+# 이전 파이썬(Flask) 시제품 — 새 앱과 별개, DB·사진 포함되어 기록 제외
+/archive/
+
+# 파이썬 부산물 / 로컬 DB
+__pycache__/
+*.db
+
+# OS 부산물
+.DS_Store
+Thumbs.db
+
+# 에디터 설정 (개인 환경)
+.vscode/*
+!.vscode/extensions.json
+.idea
