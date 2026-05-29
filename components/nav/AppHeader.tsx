@@ -1,0 +1,75 @@
+import Link from "next/link";
+import type { Role } from "@prisma/client";
+import { logout } from "@/components/nav/actions";
+
+// 역할별 공통 헤더 + 메뉴 + 로그아웃.
+// 관리자/사원에게 서로 다른 메뉴를 보여준다(AC3). 메뉴 숨김은 편의일 뿐,
+// 실제 접근 차단은 서버 가드(레이아웃·requireRole)가 담당한다.
+export function AppHeader({ name, role }: { name: string; role: Role }) {
+  const isAdmin = role === "ADMIN";
+  const roleLabel = isAdmin ? "관리자" : "직원";
+
+  return (
+    <header className="bg-brand-navy text-white">
+      <div className="flex items-center justify-between px-5 py-4">
+        <h1 className="text-lg font-bold sm:text-xl">
+          자율운영비 관리 시스템
+          <span className="ml-1 text-sm font-normal text-brand-cyan">(가칭)</span>
+        </h1>
+        <div className="flex items-center gap-3">
+          <span className="hidden text-sm text-brand-cyan sm:inline">
+            {name}님 · {roleLabel}
+          </span>
+          <form action={logout}>
+            <button
+              type="submit"
+              className="rounded-md border border-white/40 px-3 py-1.5 text-sm transition-colors hover:bg-white/10"
+            >
+              로그아웃
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <nav className="flex gap-1 border-t border-white/10 px-3 py-2 text-sm">
+        {isAdmin ? (
+          <>
+            <Link
+              href="/admin"
+              className="rounded px-3 py-1.5 hover:bg-white/10"
+            >
+              관리자 홈
+            </Link>
+            <span
+              className="cursor-not-allowed rounded px-3 py-1.5 text-white/40"
+              title="이후 단계에서 추가됩니다"
+            >
+              직원 관리 (준비 중)
+            </span>
+            <span
+              className="cursor-not-allowed rounded px-3 py-1.5 text-white/40"
+              title="이후 단계에서 추가됩니다"
+            >
+              월말 정산 (준비 중)
+            </span>
+          </>
+        ) : (
+          <>
+            <Link
+              href="/dashboard"
+              className="rounded px-3 py-1.5 hover:bg-white/10"
+            >
+              내 대시보드
+            </Link>
+            <span
+              className="cursor-not-allowed rounded px-3 py-1.5 text-white/40"
+              title="이후 단계에서 추가됩니다"
+            >
+              사용 내역 (준비 중)
+            </span>
+          </>
+        )}
+      </nav>
+    </header>
+  );
+}

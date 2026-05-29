@@ -1,0 +1,45 @@
+schema: 1
+story: '1.3'
+story_title: '권한 분리 (사원/관리자)'
+gate: PASS
+status_reason: 'AC1~3 전부 충족(코드·컨테이너 런타임 확인). 권한 제어를 미들웨어+레이아웃+requireRole 3중 방어로 서버에서 강제. 발견 항목은 모두 이후/타 스토리 권고로 차단 사유 없음.'
+reviewer: 'Quinn (Test Architect)'
+updated: '2026-05-29T17:20:00+09:00'
+
+top_issues: []
+waiver: { active: false }
+
+quality_score: 95
+expires: '2026-06-12T17:20:00+09:00'
+
+evidence:
+  tests_reviewed: 13
+  risks_identified: 0
+  trace:
+    ac_covered: [1, 2, 3]
+    ac_gaps: []
+  notes: '역할 규칙은 hasRequiredRole 단위 테스트 4건으로 고정. AC2(사원 차단)·AC3(역할별 첫 화면)는 컨테이너 끝단(curl, 사원/관리자 세션)으로 검증. requireRole 가드 자체의 자동 테스트는 미존재(향후 권고).'
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: '3중 방어(미들웨어 세션 + (admin)/layout 역할 + requireRole 서버 가드). 메뉴 숨김은 보조. 사원 직접 URL 접근 차단·비로그인 차단 끝단 확인. 모델/의존성 변경 없어 공격면 추가 없음.'
+  performance:
+    status: PASS
+    notes: 'JWT 토큰의 role로 가드 → 가드당 DB 조회 없음. 관리자 첫 진입 redirect 1회는 무시 가능. 8명 규모 적합.'
+  reliability:
+    status: PASS
+    notes: '차단/통과 경로 모두 끝단 확인. 새 마이그레이션 없음.'
+  maintainability:
+    status: PASS
+    notes: '역할 규칙 순수 함수 분리, 공통 헤더 컴포넌트화, 한국어 주석. tsc·lint 클린. 로그아웃 액션 공통화.'
+
+recommendations:
+  immediate: []
+  future:
+    - action: 'Story 1.4 직원 등록 시 이메일 소문자 정규화 저장(로그인 조회와 일관성) — 1.3 시드엔 선반영'
+      refs: ['lib/auth.ts', 'prisma/seed.ts']
+    - action: 'requireRole 가드 동작(역할별 redirect)에 대한 통합 테스트 추가'
+      refs: ['lib/auth.ts', 'app/(admin)/layout.tsx']
+    - action: '(선택) 로그인 직후 역할 기반 목적지 분기로 단순화(현재 /dashboard 경유 redirect 1회)'
+      refs: ['app/(employee)/dashboard/page.tsx', 'app/(auth)/login/actions.ts']

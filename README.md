@@ -44,16 +44,26 @@ docker compose up -d db
 # (4) 데이터베이스에 표(테이블) 만들기 (마이그레이션)
 npx prisma migrate dev --name init
 
-# (5) 개발 서버 실행
+# (5) 첫 로그인용 관리자 계정 만들기 (시드)
+npx prisma db seed
+
+# (6) 개발 서버 실행
 npm run dev
 ```
 
 실행되면 브라우저에서 접속:
 
-- 첫 화면: **http://localhost:3100**
+- 로그인 화면: **http://localhost:3100/login**
+  - 관리자 계정: **admin@decasight.com** / 비밀번호 **decasight1234**
+  - 직원 계정: **employee@decasight.com** / 비밀번호 **decasight1234**
+  - 관리자는 로그인 시 관리자 홈(`/admin`), 직원은 직원 대시보드(`/dashboard`)로 이동합니다. 직원이 `/admin`에 접근하면 자동으로 막힙니다.
+  - ⚠️ 운영 서버에 올릴 때는 이 초기 비밀번호를 **반드시 변경**하세요.
+- 첫 화면(소개): **http://localhost:3100**
 - 서버·DB 상태 확인: **http://localhost:3100/api/health**
   - 정상: `{"status":"ok","db":"up", ...}` (HTTP 200)
   - DB 꺼짐: `{"status":"error","db":"down"}` (HTTP 503)
+
+> 로그인하지 않은 채 `/dashboard` 같은 보호 화면에 들어가면 자동으로 로그인 화면으로 이동합니다.
 
 ---
 

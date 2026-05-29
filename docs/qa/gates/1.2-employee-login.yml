@@ -1,0 +1,47 @@
+schema: 1
+story: '1.2'
+story_title: '직원 로그인'
+gate: PASS
+status_reason: 'AC1~5 전부 충족(코드·컨테이너 런타임·사용자 브라우저 확인). Auth.js v5 엣지 안전 분리구성·bcrypt·HttpOnly JWT·계정 열거 방지 등 보안 기본기 견고. 발견 항목은 모두 이후/타 스토리 권고로 차단 사유 없음.'
+reviewer: 'Quinn (Test Architect)'
+updated: '2026-05-29T16:55:00+09:00'
+
+top_issues: []
+waiver: { active: false }
+
+quality_score: 95
+expires: '2026-06-12T16:55:00+09:00'
+
+evidence:
+  tests_reviewed: 9
+  risks_identified: 2
+  trace:
+    ac_covered: [1, 2, 3, 4, 5]
+    ac_gaps: []
+  notes: 'AC2 도메인 검증은 단위 테스트 7건으로 고정. AC1·3·4·5는 Docker 컨테이너 끝단(curl) + 사용자 브라우저로 검증. authorize 오케스트레이션에 대한 자동 회귀 테스트는 미존재(향후 권고).'
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: 'bcrypt 대조, HttpOnly JWT, 계정 열거 방지, 도메인 이중 검증, Zod 경계 검증, 엣지 미들웨어에 ORM/비밀키 미노출. 로그인 시도 제한은 사용자 결정으로 보류(사내망 1차 경계). HTTPS/Secure 쿠키는 인프라 합의 사항.'
+  performance:
+    status: PASS
+    notes: 'JWT 세션으로 요청당 DB 조회 없음. 로그인 시 단건 조회 + bcrypt 1회. 8명 규모에 충분.'
+  reliability:
+    status: PASS
+    notes: '실패 경로(도메인/비번/미등록) 모두 안전하게 거부 확인. signIn 성공 리다이렉트(NEXT_REDIRECT) 정상 전파 처리.'
+  maintainability:
+    status: PASS
+    notes: '엣지/Node 설정 분리, 순수 도메인 함수 분리, 한국어 주석. tsc·lint 클린. 타입 보강(@auth/core/jwt) 정확.'
+
+recommendations:
+  immediate: []
+  future:
+    - action: 'Story 1.4 직원 등록 시 이메일 소문자 정규화 저장 — 로그인 조회(toLowerCase)와의 일관성 보장(미반영 시 대문자 이메일 사용자 로그인 불가)'
+      refs: ['lib/auth.ts', 'prisma/seed.ts']
+    - action: 'authorize 보안 경로 통합 테스트 추가(도메인 거부/비번 불일치/정상 통과)'
+      refs: ['lib/auth.ts']
+    - action: '운영 배포 전 시드 초기 비밀번호 변경 + HTTPS/Secure 쿠키 구성(인프라 합의)'
+      refs: ['prisma/seed.ts']
+    - action: '(보류) 로그인 시도 제한 — 무차별 대입 완화'
+      refs: ['lib/auth.ts']

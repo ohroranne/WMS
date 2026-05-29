@@ -70,13 +70,19 @@ sequenceDiagram
 ```
 
 ```typescript
-// lib/auth.ts — 권한 가드
-export async function requireRole(role: Role) {
+// lib/auth.ts — 권한 가드 (Story 1.3 구현). 보호 서버 컴포넌트/Server Action 첫 줄에서 호출.
+export async function requireUser() {
   const session = await auth();
-  if (!session) throw new UnauthorizedError();
-  if (role === "ADMIN" && session.user.role !== "ADMIN") throw new ForbiddenError();
+  if (!session?.user) redirect("/login");                          // 비로그인 → 로그인 화면
   return session.user;
 }
+export async function requireRole(role: Role) {
+  const user = await requireUser();
+  if (!hasRequiredRole(user.role, role)) redirect("/dashboard");   // 권한 부족 → 사원 대시보드
+  return user;
+}
 ```
+- 가드는 예외를 던지지 않고 **`redirect()`로 적절한 화면으로 보낸다**(권한 부족 시 민감정보 노출 없이 자연스러운 이동). 역할 규칙은 `lib/domain/role.ts`의 순수 함수 `hasRequiredRole`로 분리해 단위 테스트로 고정한다.
+- **3중 방어:** 미들웨어(세션 유무, 엣지) → `(admin)/layout.tsx`(역할) → `requireRole`(액션/서버 진입부). 클라이언트 메뉴 숨김은 보조일 뿐, 실제 차단은 항상 서버에서 강제.
 - 세션은 **JWT 전략**(DB 세션 테이블 불필요, 단순). role을 토큰에 포함.
 - 조회 권한 분리(FR13): 개인 간식비 내역·사진은 본인 또는 관리자만. 모든 조회 쿼리·`/api/files`에서 강제.
