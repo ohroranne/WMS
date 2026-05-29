@@ -1,0 +1,45 @@
+schema: 1
+story: '1.1'
+story_title: '프로젝트 기반 및 헬스체크'
+gate: PASS
+status_reason: 'AC1~4 전부 충족, tsc·lint·test 통과 및 Docker 끝단 수동 검증 완료. 발견된 항목은 모두 낮은 수준의 이후/선택 개선으로 차단 사유 없음.'
+reviewer: 'Quinn (Test Architect)'
+updated: '2026-05-29T15:58:00+09:00'
+
+top_issues: []
+waiver: { active: false }
+
+quality_score: 100
+expires: '2026-06-12T15:58:00+09:00'
+
+evidence:
+  tests_reviewed: 2
+  risks_identified: 0
+  trace:
+    ac_covered: [4]
+    ac_gaps: [1, 2, 3]
+  notes: 'AC1·2·3은 인프라/UI 영역으로 자동화 테스트 없이 개발자 수동 검증(스토리 v1.2)으로 확인됨. 이 스토리는 도메인 계산 로직이 없어 스모크 테스트만 요구되며, 본격 단위/통합 테스트는 이후 스토리에서 시작.'
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: '인증은 설계상 Story 1.2 범위. 컨테이너 비루트 실행, 헬스체크 민감정보 미노출, .env/uploads git 제외 확인. DB 기본 비밀번호 약함 + 5432 호스트 노출은 사내망 한정으로 위험 낮음(운영 전 강화 권고).'
+  performance:
+    status: PASS
+    notes: '8명 규모 사내 도구로 충분. 헬스체크 force-dynamic 적절, standalone+멀티스테이지로 이미지 경량화.'
+  reliability:
+    status: PASS
+    notes: '헬스체크가 DB 연결 확인. 리뷰 중 catch 블록 오류 로깅 추가로 장애 진단성 개선. compose healthcheck·depends_on(service_healthy) 적용.'
+  maintainability:
+    status: PASS
+    notes: '깔끔한 구조 + 비전공자용 한국어 주석/README. tsc·lint 클린. config 단일 접근, Prisma 단일화 패턴 준수.'
+
+recommendations:
+  immediate: []
+  future:
+    - action: '/api/health 통합 테스트 추가 (DB up/down 시 200/503 검증)'
+      refs: ['app/api/health/route.ts']
+    - action: 'Docker 빌드 npm ci 복귀 검토 (재현성 강화, 환경 npm 버전 정렬 후)'
+      refs: ['Dockerfile']
+    - action: '운영 배포 전 DB 기본 비밀번호 교체 및 5432 호스트 노출 최소화'
+      refs: ['docker-compose.yml']

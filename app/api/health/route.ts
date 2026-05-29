@@ -12,7 +12,9 @@ export async function GET() {
       { status: "ok", db: "up", time: new Date().toISOString() },
       { status: 200 },
     );
-  } catch {
+  } catch (error) {
+    // 헬스체크는 핵심 운영 가시성 수단이므로, db:down 원인을 로그로 남긴다.
+    console.error("[health] DB 연결 확인 실패:", error);
     return NextResponse.json(
       { status: "error", db: "down" },
       { status: 503 },
