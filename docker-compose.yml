@@ -1,0 +1,47 @@
+# ─────────────────────────────────────────────────────────────
+# 앱(Next.js) + DB(PostgreSQL 16) 두 컨테이너를 함께 띄운다.
+# 실행:  docker compose up -d --build
+# 중지:  docker compose down   (데이터는 named volume 에 보존)
+# ─────────────────────────────────────────────────────────────
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: welfare
+      POSTGRES_PASSWORD: welfare
+      POSTGRES_DB: welfare
+    ports:
+      # 호스트에서 직접 prisma migrate 를 돌릴 수 있도록 5432 노출
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U welfare -d welfare"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # .env 의 AUTH_SECRET 등은 그대로 사용하되, 아래 값들은 컨테이너용으로 덮어쓴다.
+    env_file: .env
+    environment:
+      # 컨테이너 안에서 DB host 는 compose 서비스명 'db' 여야 한다.
+      DATABASE_URL: postgresql://welfare:welfare@db:5432/welfare
+      NODE_ENV: production
+      PORT: "3100"
+      UPLOAD_DIR: /app/data/uploads
+    ports:
+      - "3100:3100"
+    volumes:
+      # 영수증·물품 사진을 호스트 디스크에 보존 (NFR4: 5년 보관)
+      - ./data/uploads:/app/data/uploads
+
+volumes:
+  db-data:

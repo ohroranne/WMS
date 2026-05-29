@@ -1,0 +1,38 @@
+// 이 파일은 데이터베이스 구조의 "단일 정의서"입니다.
+// 여기를 수정하고 `prisma migrate dev` 를 실행하면 실제 DB가 이 정의에 맞춰 바뀝니다.
+// 자세한 문법: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 권한: 직원 / 관리자
+enum Role {
+  EMPLOYEE
+  ADMIN
+}
+
+// 계정 상태: 활성 / 비활성
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+// 사용자(직원·관리자) 계정
+// 금액 관련 모델은 이후 스토리에서 추가됩니다. (금액은 항상 정수 KRW, Float 금지)
+model User {
+  id                 String     @id @default(cuid())
+  email              String     @unique
+  name               String
+  hashedPassword     String
+  role               Role       @default(EMPLOYEE)
+  hireDate           DateTime
+  status             UserStatus @default(ACTIVE)
+  mustChangePassword Boolean    @default(true)
+  createdAt          DateTime   @default(now())
+}

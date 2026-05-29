@@ -1,0 +1,25 @@
+# Docker 이미지 빌드 시 제외할 것들 (컨텍스트 축소 + 비밀파일 보호)
+node_modules
+.next
+.git
+.gitignore
+
+# 비밀값은 이미지에 넣지 않는다 (실행 시 compose 가 주입)
+.env
+.env*.local
+
+# 업로드 파일은 볼륨으로 마운트 (이미지에 포함 X)
+data/uploads
+
+# 문서·시제품·개인 작업환경 (앱 실행에 불필요)
+docs
+archive
+.bmad-core
+.claude
+.hammoc
+*.docx
+
+# 테스트·로그
+tests
+*.log
+npm-debug.log*

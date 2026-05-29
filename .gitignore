@@ -6,6 +6,7 @@
 /out
 /build
 /dist
+*.tsbuildinfo
 
 # 환경변수 (비밀번호·시크릿 포함 — 절대 기록 금지)
 .env
