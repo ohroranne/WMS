@@ -932,10 +932,11 @@ TZ=Asia/Seoul                          # KST 고정 (NFR9)
 
 | Environment | URL | Backend URL | Purpose |
 | --- | --- | --- | --- |
-| Development | http://localhost:3000 | (동일 앱) | 로컬 개발 |
-| Production | http://<사내서버 사설IP> | (동일 앱) | 사내 운영(VPN 외부접속) |
+| Development | http://localhost:3100 | (동일 앱) | 로컬 개발 |
+| Production | http://<사내서버 사설IP>:3100 | (동일 앱) | 사내 운영(VPN 외부접속) |
 
 > 8명 규모이므로 별도 Staging 환경은 두지 않는다(필요 시 로컬로 검증). 단순함 우선.
+> **포트 3100 고정:** 로컬에서 3000 포트를 다른 개발도구가 상시 점유하므로, 앱은 3000을 피해 **3100**으로 고정한다(`next dev/start -p 3100`, compose `3100:3100`). Story 1.1에서 확정.
 
 ### Backup and Recovery (백업·복구)
 
