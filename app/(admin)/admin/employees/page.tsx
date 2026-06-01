@@ -10,11 +10,22 @@ import { EmployeeListRow } from "@/components/admin/EmployeeListRow";
 export default async function EmployeesPage() {
   const user = await requireRole("ADMIN");
 
-  // 최소 목록 — 1.5에서 컬럼/필터 확장 예정.
+  // 1.5: 입사일·재직 상태 컬럼 포함. 정렬은 1.4와 동일(관리자 먼저 → 이름순).
   const employees = await prisma.user.findMany({
-    select: { id: true, name: true, email: true, role: true },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      hireDate: true,
+      status: true,
+    },
     orderBy: [{ role: "asc" }, { name: "asc" }],
   });
+
+  // 재직 인원수 — 이후 예산 산정(Epic 3)·매월 자동 처리(Epic 2) 의 기준(AC3).
+  const activeCount = employees.filter((e) => e.status === "ACTIVE").length;
+  const inactiveCount = employees.length - activeCount;
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
@@ -26,6 +37,16 @@ export default async function EmployeesPage() {
           직원 계정을 등록하고, 비밀번호 분실 시 임시 비밀번호를 재발급할 수
           있습니다.
         </p>
+
+        {/* 재직 인원수 요약(AC3) — 본문은 큰 글씨로, 의미는 작은 회색 설명으로 분리 */}
+        <section className="mt-6 rounded-lg border border-gray-200 bg-white px-4 py-3">
+          <p className="text-lg font-semibold text-brand-navy">
+            재직 {activeCount}명 · 퇴사 {inactiveCount}명
+          </p>
+          <p className="mt-1 text-xs text-gray-500">
+            재직 인원수가 이후 예산 산정과 매월 자동 처리의 기준이 됩니다.
+          </p>
+        </section>
 
         <section className="mt-8">
           <h3 className="text-lg font-semibold text-brand-navy">신규 직원 등록</h3>
@@ -54,6 +75,9 @@ export default async function EmployeesPage() {
                   name={emp.name}
                   email={emp.email}
                   role={emp.role}
+                  hireDate={emp.hireDate}
+                  status={emp.status}
+                  currentUserId={user.id}
                 />
               ))}
             </ul>

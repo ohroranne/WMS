@@ -64,7 +64,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const ok = await bcrypt.compare(password, user.hashedPassword);
         if (!ok) return null;
 
-        // 6) 성공 — 세션 토큰에 실을 최소 정보 반환
+        // 6) 재직 상태 확인(AC4): INACTIVE 는 로그인 거부.
+        //    계정 열거 방지를 위해 미등록/비번오류와 동일하게 null 반환(별도 메시지 없음).
+        if (user.status !== "ACTIVE") return null;
+
+        // 7) 성공 — 세션 토큰에 실을 최소 정보 반환
         return {
           id: user.id,
           email: user.email,
