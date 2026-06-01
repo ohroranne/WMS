@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function Home() {
   return (
     <div className="flex min-h-screen flex-col bg-white">
@@ -21,6 +23,13 @@ export default function Home() {
           시스템입니다. 로그인·간식비·회식비·온라인 구매·월말 정산 기능이 차례로
           추가됩니다.
         </p>
+
+        <Link
+          href="/login"
+          className="mt-8 inline-flex items-center justify-center rounded-md bg-brand-navy px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-cyan"
+        >
+          로그인
+        </Link>
 
         <div className="mt-10 rounded-lg border border-gray-200 bg-gray-50 px-5 py-4 text-sm text-gray-500">
           현재 <span className="font-semibold text-brand-blue">기반 구축</span>

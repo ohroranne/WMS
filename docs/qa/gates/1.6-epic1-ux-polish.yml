@@ -1,0 +1,63 @@
+schema: 1
+story: "1.6"
+story_title: "Epic 1 UX 잔손질 묶음 — 환영 페이지 로그인 진입 단서"
+gate: PASS
+status_reason: "회귀 위험을 명시적으로 묶은 단일 파일·단일 블록 변경이며 AC1~7 모두 코드와 수동 검증으로 확인됨. 새 의존성·새 토큰·새 라우트 없이 기존 디자인 토큰만 재사용했고 백로그 메모리 정리까지 완료."
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-01T00:00:00Z"
+
+waiver: { active: false }
+
+top_issues: []
+
+quality_score: 100
+expires: "2026-06-15T00:00:00Z"
+
+evidence:
+  tests_reviewed: 0   # 본 스토리는 정적 마크업 1블록 추가 — 자동화 테스트 의도적 미추가, 수동 체크리스트로 대체
+  risks_identified: 1 # 환영 페이지 회귀(저위험, 명시적 방어책으로 완전 통제)
+  trace:
+    ac_covered: [1, 2, 3, 4, 5, 6, 7]
+    ac_gaps: []
+  manual_verification:
+    performed_by: "James (Dev) + 사용자 직접 확인(스크린샷)"
+    items:
+      - "로그인 버튼이 본문 정위치(소개 문단 ↔ /api/health 박스 사이)에 노출"
+      - "SPA 전환 정상(Network 탭에 RSC fetch 만, document 요청 없음)"
+      - "Tab 포커스 도달 + brand-cyan 포커스 링 표시"
+      - "모바일 폭(400px) / 데스크탑 폭 모두 레이아웃 정상"
+      - "/admin/employees, /login, /change-password 회귀 없음"
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: "외부 입력·서버 액션·DB 접근·인증 검증 없음. /login 은 이미 존재하는 라우트로의 단순 SPA 네비게이션."
+  performance:
+    status: PASS
+    notes: "정적 서버 컴포넌트에 <Link> 1개 추가. 정적 페이지 빌드 10/10 정상(npm run build)."
+  reliability:
+    status: PASS
+    notes: "단일 파일·단일 블록 추가. 단일 파일 revert 만으로 완전한 롤백 가능."
+  maintainability:
+    status: PASS
+    notes: "기존 디자인 토큰(brand-navy/blue/cyan) 재사용, 새 의존성·새 토큰·새 컴포넌트 도입 없음."
+
+risk_summary:
+  totals: { critical: 0, high: 0, medium: 0, low: 1 }
+  recommendations:
+    must_fix: []
+    monitor:
+      - "환영 페이지에 향후 동적 로직(예: 로그인 상태별 라벨 전환)이 들어올 때는 별도 스토리에서 컴포넌트 단위 테스트 도입 권장(본 스토리 Dev Notes 와 일치)."
+
+recommendations:
+  immediate: []
+  future:
+    - action: "환영 페이지에 이미 인증된 사용자가 도달하면 보호 라우트로 자동 안내하는 동작 검토(별도 스토리)."
+      refs: ["app/page.tsx"]
+    - action: "CTA 가 추가로 누적되면 공통 버튼 컴포넌트화 검토."
+      refs: ["app/page.tsx:27-32"]
+
+history:
+  - at: "2026-06-01T00:00:00Z"
+    gate: PASS
+    note: "Story 1.6 최초 리뷰. AC1~7 충족, 회귀 0건, 수동 검증 5종 통과."
