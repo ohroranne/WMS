@@ -16,10 +16,25 @@ export const authConfig = {
   },
   providers: [], // 실제 provider 는 lib/auth.ts 에서 주입
   callbacks: {
-    // 미들웨어에서 보호 라우트 접근 시 호출: 로그인 여부만 판단한다.
-    // (역할 기반 차단은 Story 1.3에서 추가)
-    authorized({ auth }) {
-      return !!auth?.user;
+    // 미들웨어에서 보호 라우트 접근 시 호출.
+    //  - 비로그인 → false (NextAuth 기본 동작: /login 으로 리다이렉트)
+    //  - 로그인 + mustChangePassword=true + 경로가 /change-password 가 아님
+    //    → /change-password 로 강제 이동 (Story 1.4 AC3, 엣지 안전·DB 미접근)
+    //  - 그 외 → true
+    //
+    // 주의(매우 중요): mustChangePassword 흐름에서 false 를 돌리면 NextAuth 가
+    // /login 으로 보내 AC3 가 깨진다. 반드시 Response.redirect 객체를 반환한다.
+    authorized({ auth, request }) {
+      if (!auth?.user) return false;
+
+      const mustChange = auth.user.mustChangePassword === true;
+      const pathname = request.nextUrl.pathname;
+
+      if (mustChange && pathname !== "/change-password") {
+        return Response.redirect(new URL("/change-password", request.nextUrl));
+      }
+
+      return true;
     },
     // 로그인 시 사용자 정보를 토큰에 싣는다.
     jwt({ token, user }) {

@@ -40,12 +40,12 @@ export function AppHeader({ name, role }: { name: string; role: Role }) {
             >
               관리자 홈
             </Link>
-            <span
-              className="cursor-not-allowed rounded px-3 py-1.5 text-white/40"
-              title="이후 단계에서 추가됩니다"
+            <Link
+              href="/admin/employees"
+              className="rounded px-3 py-1.5 hover:bg-white/10"
             >
-              직원 관리 (준비 중)
-            </span>
+              직원 관리
+            </Link>
             <span
               className="cursor-not-allowed rounded px-3 py-1.5 text-white/40"
               title="이후 단계에서 추가됩니다"

@@ -11,5 +11,13 @@ export const config = {
   // 보호 대상 경로(세션 유무). 새 보호 영역이 생기면 여기에 추가한다.
   // 루트(/)·로그인·/api/auth·정적 파일은 보호하지 않는다.
   // 역할(관리자/사원) 차단은 (admin)/layout.tsx 가 담당한다.
-  matcher: ["/dashboard", "/dashboard/:path*", "/admin", "/admin/:path*"],
+  matcher: [
+    "/dashboard",
+    "/dashboard/:path*",
+    "/admin",
+    "/admin/:path*",
+    // Story 1.4: 최초 로그인 강제 변경 화면도 보호 + 강제 리다이렉트 콜백의
+    // 예외 경로로 다뤄야 하므로 matcher 에 포함시킨다.
+    "/change-password",
+  ],
 };

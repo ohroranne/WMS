@@ -1,7 +1,32 @@
 import { describe, it, expect } from "vitest";
-import { isAllowedCompanyEmail } from "@/lib/domain/email";
+import { isAllowedCompanyEmail, normalizeEmail } from "@/lib/domain/email";
 
 const DOMAIN = "decasight.com";
+
+describe("normalizeEmail — 저장용 이메일 정규화 (AC1, AC5)", () => {
+  it("앞뒤 공백을 제거한다", () => {
+    expect(normalizeEmail("  user@decasight.com  ")).toBe("user@decasight.com");
+  });
+
+  it("대문자를 소문자로 바꾼다", () => {
+    expect(normalizeEmail("User@Decasight.COM")).toBe("user@decasight.com");
+  });
+
+  it("공백+대문자 혼합도 한번에 정규화한다", () => {
+    expect(normalizeEmail("  Jane.DOE@Decasight.com ")).toBe(
+      "jane.doe@decasight.com",
+    );
+  });
+
+  it("이미 소문자/공백 없는 값은 그대로 둔다", () => {
+    expect(normalizeEmail("user@decasight.com")).toBe("user@decasight.com");
+  });
+
+  it("빈 입력은 빈 문자열로 반환한다", () => {
+    expect(normalizeEmail("")).toBe("");
+    expect(normalizeEmail("   ")).toBe("");
+  });
+});
 
 describe("isAllowedCompanyEmail — 회사 이메일 도메인 검증 (AC2)", () => {
   it("회사 도메인은 허용한다", () => {
