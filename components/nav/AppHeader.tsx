@@ -61,12 +61,18 @@ export function AppHeader({ name, role }: { name: string; role: Role }) {
             >
               내 대시보드
             </Link>
-            <span
-              className="cursor-not-allowed rounded px-3 py-1.5 text-white/40"
-              title="이후 단계에서 추가됩니다"
+            <Link
+              href="/expenses/personal"
+              className="rounded px-3 py-1.5 hover:bg-white/10"
             >
-              사용 내역 (준비 중)
-            </span>
+              사용 내역
+            </Link>
+            <Link
+              href="/expenses/personal/new"
+              className="rounded px-3 py-1.5 hover:bg-white/10"
+            >
+              등록하기
+            </Link>
           </>
         )}
       </nav>

@@ -28,7 +28,11 @@ function kstYmd(d: Date): string {
 
 const initialState: CreatePersonalExpenseState = { ok: false };
 
-export function PersonalExpenseForm() {
+export function PersonalExpenseForm({
+  balanceKrw,
+}: {
+  balanceKrw: number;
+}) {
   const [state, formAction] = useActionState(
     createPersonalExpense,
     initialState,
@@ -37,6 +41,7 @@ export function PersonalExpenseForm() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [amountError, setAmountError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [today] = useState(() => kstYmd(new Date()));
 
@@ -49,6 +54,7 @@ export function PersonalExpenseForm() {
         setPreviewUrl(null);
       }
       setPhotoError(null);
+      setAmountError(null);
     }
     // previewUrl 은 cleanup 안에서만 참조하므로 deps 에 넣지 않아도 무방하지만,
     // 일관성 위해 비교 트리거는 ok 변화로만 잡는다.
@@ -61,6 +67,27 @@ export function PersonalExpenseForm() {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
+
+  function handleAmountChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const raw = e.target.value.trim();
+    if (raw === "") {
+      setAmountError(null);
+      return;
+    }
+    // 클라이언트 1차 검증 — 서버 액션이 진실의 단일 기준(정수·범위·잔액 재검증).
+    const value = Number.parseInt(raw, 10);
+    if (Number.isNaN(value) || value <= 0) {
+      setAmountError(null);
+      return;
+    }
+    if (value > balanceKrw) {
+      setAmountError(
+        `가용 잔액(${balanceKrw.toLocaleString("ko-KR")}원) 을 초과합니다.`,
+      );
+    } else {
+      setAmountError(null);
+    }
+  }
 
   function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -120,8 +147,16 @@ export function PersonalExpenseForm() {
           step={1}
           required
           placeholder="예: 12000"
+          onChange={handleAmountChange}
+          aria-invalid={amountError ? "true" : undefined}
+          aria-describedby={amountError ? "amount-error" : undefined}
           className={inputCls}
         />
+        {amountError && (
+          <p id="amount-error" className="mt-1 text-xs text-red-600">
+            {amountError}
+          </p>
+        )}
       </Field>
 
       <Field label="결제 일자" htmlFor="paidAt" required>
@@ -183,7 +218,7 @@ export function PersonalExpenseForm() {
         )}
       </Field>
 
-      <SubmitButton disabled={Boolean(photoError)} />
+      <SubmitButton disabled={Boolean(photoError) || Boolean(amountError)} />
     </form>
   );
 }

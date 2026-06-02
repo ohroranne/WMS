@@ -12,6 +12,10 @@ import {
   saveImage,
 } from "@/lib/files";
 import { parsePaidAtKst, toYearMonthKst } from "@/lib/domain/expense";
+import {
+  computePersonalBalance,
+  exceedsBalance,
+} from "@/lib/domain/personal-snack";
 
 export type CreatePersonalExpenseState = {
   ok: boolean;
@@ -126,7 +130,27 @@ export async function createPersonalExpense(
     return { ok: false, message };
   }
 
+  // 7.5) 잔액 사전 검증 (사진 저장 후·트랜잭션 진입 전) — Story 2.2 AC5.
+  // 클라이언트 검증을 우회한 강제 제출도 여기서 차단. 사진은 best-effort 정리.
+  const preEntries = await prisma.personalLedger.findMany({
+    where: { userId: user.id, yearMonth },
+    select: { type: true, amount: true },
+  });
+  const { balanceKrw: preBalance } = computePersonalBalance(preEntries);
+  if (exceedsBalance(preBalance, amount)) {
+    try {
+      await fs.unlink(getAbsolutePath(stored.filePath));
+    } catch {
+      /* 정리 실패는 무시 (운영 모니터링 후속) */
+    }
+    return {
+      ok: false,
+      message: `가용 잔액(${preBalance.toLocaleString("ko-KR")}원) 을 초과합니다.`,
+    };
+  }
+
   // 8) DB 트랜잭션 — Expense + Attachment + PersonalLedger 한 번에.
+  //    트랜잭션 내부에서 잔액을 한 번 더 합산해 음수면 throw → 자동 롤백(race 보호).
   try {
     const created = await prisma.$transaction(async (tx) => {
       const expense = await tx.expense.create({
@@ -161,10 +185,22 @@ export async function createPersonalExpense(
           memo: null,
         },
       });
+
+      // 동시성 경쟁 보호 — 같은 yearMonth ledger 합이 음수면 다른 등록이 먼저 들어와 잔액을 깎은 것.
+      const postEntries = await tx.personalLedger.findMany({
+        where: { userId: user.id, yearMonth },
+        select: { type: true, amount: true },
+      });
+      const { balanceKrw: postBalance } = computePersonalBalance(postEntries);
+      if (postBalance < 0) {
+        throw new Error("INSUFFICIENT_BALANCE_RACE");
+      }
+
       return expense;
     });
 
     revalidatePath("/expenses/personal/new");
+    revalidatePath("/expenses/personal");
     return {
       ok: true,
       message: "사용 내역이 등록되었습니다.",
@@ -172,12 +208,20 @@ export async function createPersonalExpense(
     };
   } catch (error) {
     // 9) 보상 처리 — 트랜잭션 실패 시 디스크 사진은 고아 파일. best-effort 삭제.
+    //    잔액 race 와 일반 오류를 분기해 사용자에게 정확한 안내를 한다.
     console.error("[createPersonalExpense] 트랜잭션 실패:", error);
     try {
       await fs.unlink(getAbsolutePath(stored.filePath));
     } catch {
       /* 정리 실패는 무시 (운영 모니터링 후속) */
     }
-    return { ok: false, message: "등록에 실패했습니다. 잠시 후 다시 시도해 주세요." };
+    const isBalanceRace =
+      error instanceof Error && error.message === "INSUFFICIENT_BALANCE_RACE";
+    return {
+      ok: false,
+      message: isBalanceRace
+        ? "잔액이 부족합니다. 다시 시도해 주세요."
+        : "등록에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+    };
   }
 }

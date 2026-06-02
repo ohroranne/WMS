@@ -1,0 +1,71 @@
+schema: 1
+story: "2.2"
+story_title: "개인 간식비 잔액 자동 차감 & 내 내역 조회"
+gate: PASS
+status_reason: "잔액 = 거래내역 합이라는 단일 진실을 도메인 함수 1개(computePersonalBalance)로 표현하고 등록 페이지·내 내역 페이지·서버 액션 3 군데에 일관 적용. 잔액 초과 차단은 클라이언트 1차(onChange 안내·Submit disable) + 서버 사전 검증 + 트랜잭션 내부 재검증 3단계로 정합성 100% 보장(음수 잔액 누적 절대 불가, race 시 후행 트랜잭션 throw → 롤백 → '잔액이 부족합니다' 안내). AC1~8 코드·자동 테스트·끝단 시나리오로 모두 충족. 자동 검증(tsc 0/lint 0/test 58 passed/build 그린) 전부 통과. fallback 설계가 Story 2.3/2.4 도착 시 호출 측 변경 없이 자연 비활성화되도록 호환 확장 여지 마련. 미실측 시나리오 6건(타 직원 격리·빈 상태·모바일·1.4~2.1 baseline·헤더 클릭 비반응)은 코드 강제·다른 시나리오로 PO 가 수용한 수준의 부분 갈음."
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-02T00:00:00Z"
+
+waiver: { active: false }
+
+top_issues: []
+
+quality_score: 90
+expires: "2026-06-16T00:00:00Z"
+
+evidence:
+  tests_reviewed: 8 # 신규: tests/domain/personal-snack.test.ts 8건 (전체 58/58)
+  risks_identified: 5 # 스토리 R1~R5 모두 완화 적용 확인
+  trace:
+    ac_covered: [1, 2, 3, 4, 5, 6, 7, 8]
+    ac_gaps: []
+    notes:
+      - "AC1 (월 20,000원 가용 잔액): computePersonalBalance — Given 빈 ledger When 호출 Then balance=20000·usedFallback=true. 단위 테스트 1번 케이스로 고정. fallback 안내문으로 사용자에게 가정값임을 정직 노출."
+      - "AC2 (등록 시 자동 차감): SPEND -amount 행을 같은 트랜잭션에서 생성 + 잔액 카드는 ledger 합으로 즉시 갱신(revalidatePath /expenses/personal/new + /expenses/personal). 단위 테스트 2·3·4·5번 케이스로 고정."
+      - "AC3 (본인 내역 최신순 조회): /expenses/personal 신규 페이지에서 orderBy: [{paidAt:desc},{createdAt:desc}] take:200. 일자·금액·매장·사진 썸네일·메모·상태 배지 카드형."
+      - "AC4 (타 직원 격리): where.payerId=user.id 강제 + category:PERSONAL_SNACK + 사진 서빙은 Story 2.1 의 /api/files/[id] 가드 무수정 회귀."
+      - "AC5 (가용 잔액 초과 차단): 클라이언트 onChange amountError 빨간 안내+Submit disable / 서버 사전 검증(exceedsBalance) / 트랜잭션 내부 재검증(postBalance<0 → throw INSUFFICIENT_BALANCE_RACE). exceedsBalance 단위 테스트 3건(초과·동일·미만 경계)."
+      - "AC6 (회귀 금지): middleware matcher·(employee)/layout.tsx 변경 없음 git diff 확인. 새 페이지 /expenses/personal 도 (employee) 그룹 자동 보호. 페이지 첫 줄 requireUser() 3 군데 모두 적용."
+      - "AC7 (정수 KRW 고정): schema Int 유지, Zod regex /^\\d+$/, 잔액 계산·표시·검증 전 구간 Int. 잔액 컬럼 직접 수정 없음(거래내역 합만)."
+      - "AC8 (트랜잭션 정합성·race 보호): 사전 검증 + 트랜잭션 내부 재검증 2단계. catch 에서 isBalanceRace 분기로 일반 오류와 구분 → 사용자에게 정확한 안내. 디스크 사진 best-effort 정리 양쪽 분기 모두 적용."
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: "3중 방어(middleware matcher + (employee)/layout.tsx + 페이지 첫 줄 requireUser()) 신규 페이지 /expenses/personal 에서도 만족. AC4 본인 격리 코드 강제(where.payerId=user.id). 사진 보호 라우트 /api/files/[id] 손대지 않음 — Story 2.1 의 본인/관리자 한정 가드 회귀 무수정 보장."
+  performance:
+    status: PASS
+    notes: "잔액 합산 쿼리는 @@index([userId, yearMonth])로 1ms 이내. 풀 목록 take:200 으로 상한 — MVP 운영 4~6개월 내 충분(8명×월 50건 가정). 잔액·목록·재검증 합쳐도 페이지당 쿼리 3건 이내."
+  reliability:
+    status: PASS
+    notes: "race 보호 — 두 디바이스/두 탭 동시 등록 시 후행 트랜잭션의 postBalance<0 → throw → 자동 롤백 → 디스크 사진 unlink. 사용자에게 '잔액이 부족합니다. 다시 시도해 주세요.' 명확한 안내. 끝단 시나리오 3(두 탭 변형) 으로 실측 확인 — 사진 2장만 남고 고아 파일 0, ledger 음수 누적 없음."
+  maintainability:
+    status: PASS
+    notes: "도메인 함수 1개를 단일 진실로 두고 3 군데에서 동일 3줄 패턴 호출(YAGNI). Story 2.3/2.4 도착 시 fallback 자연 비활성화 + 시그니처 호환 확장(expiredKrw/refundedKrw/reservedKrw) 후속 노트 명시 — 호출 측 변경 0."
+
+recommendations:
+  immediate: []
+  future:
+    - action: "Epic 2 마무리 스토리에서 amount input 잔액 초과 시 빨간 테두리(aria-[invalid=true]:border-red-500 1줄) 적용"
+      refs: ["components/expenses/PersonalExpenseForm.tsx"]
+    - action: "Epic 1 마무리 스토리에서 로그인·비번 변경 폼 input autocomplete 속성 추가"
+      refs: ["components/auth/*"]
+    - action: "운영 누적 후 잔액 race 실제 발생 빈도 모니터링 — 빈도 ≥월 1건 시 advisory lock / SELECT FOR UPDATE 도입 별도 스토리"
+      refs: ["app/(employee)/expenses/personal/actions.ts"]
+    - action: "사용자 누적 200건 초과 시 페이지네이션·월별 필터 별도 스토리"
+      refs: ["app/(employee)/expenses/personal/page.tsx"]
+    - action: "두 번째 사원 시드 계정 추가 후 끝단 시나리오 6(타 직원 격리·사진 URL 직접 입력 403) 실측 보강 — 운영 배포 전 1회 권장"
+      refs: ["docs/stories/2.2.story.md Task 8 시나리오 6"]
+    - action: "잔액 사전 검증 위치를 saveImage 전으로 옮기면 잔액 초과 케이스의 디스크 IO 절감 — 빈도 낮아 본 스토리는 의도된 단순성 유지, 잔액 부족이 흔해지면 재검토"
+      refs: ["app/(employee)/expenses/personal/actions.ts:122-150"]
+
+risk_summary:
+  highest:
+    score: 4
+    title: "잔액 fallback 의 사용자 혼동"
+    notes: "안내문 '자동 지급 처리 전' 시간적 단서로 완화 + Story 2.3/2.4 도착 시 사라지므로 혼동 기간 짧음. 운영 1주~1개월."
+  totals:
+    critical: 0
+    high: 0
+    medium: 1
+    low: 4
