@@ -35,4 +35,92 @@ model User {
   status             UserStatus @default(ACTIVE)
   mustChangePassword Boolean    @default(true)
   createdAt          DateTime   @default(now())
+
+  // Story 2.1: 사용 내역(결제자) · 개인 잔액 거래내역 역참조
+  expenses       Expense[]        @relation("payer")
+  personalLedger PersonalLedger[]
+}
+
+// ─── Story 2.1: 사용 내역 / 첨부 / 개인 잔액 거래내역 ────────────────
+// 금액은 모두 정수 KRW(Int). Float/소수점 금지. (coding-standards.md)
+// 잔액은 PersonalLedger 거래내역의 합으로 계산(잔액 컬럼 직접 수정 금지).
+
+enum Category {
+  PERSONAL_SNACK
+  TEAM_DINNER
+  COMMON_WELFARE
+}
+
+enum ExpenseStatus {
+  ACTIVE
+  REFUNDED
+  VOID
+}
+
+enum LedgerType {
+  GRANT
+  CARRYOVER
+  EXPIRE
+  SPEND
+  REFUND
+  RESERVE
+  RESERVE_RELEASE
+  INITIAL_PRORATE
+}
+
+enum AttachmentType {
+  RECEIPT
+  PRODUCT
+}
+
+model Expense {
+  id          String        @id @default(cuid())
+  payerId     String
+  payer       User          @relation("payer", fields: [payerId], references: [id])
+  category    Category
+  amount      Int // 정수 KRW (Float 금지)
+  paidAt      DateTime // 결제 일자 (KST 자정 기준 저장)
+  merchant    String
+  items       String?
+  memo        String?
+  dinnerRound String? // 회식비 회차 (Story 2.1 에서는 사용 안 함, Epic 3 대비 컬럼만 보유)
+  status      ExpenseStatus @default(ACTIVE)
+  yearMonth   String // "2026-06" — 정산·마감 기준
+  createdAt   DateTime      @default(now())
+  attachments Attachment[]
+
+  @@index([yearMonth, category])
+  @@index([payerId, category])
+}
+
+model Attachment {
+  id           String         @id @default(cuid())
+  expenseId    String
+  expense      Expense        @relation(fields: [expenseId], references: [id])
+  type         AttachmentType
+  filePath     String // UPLOAD_DIR 하위 상대 경로 ("2026-06/<cuid>.jpg")
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  createdAt    DateTime       @default(now())
+
+  @@index([expenseId])
+}
+
+// relatedExpenseId / relatedRequestId 는 의도적으로 FK 제약 없는 soft pointer.
+// (architecture/database-schema.md 정의와 일치 — 환불·자동 처리 등 Expense 없이 생성되는
+// 거래내역 행도 같은 컬럼을 비워둘 수 있게 하기 위함.)
+model PersonalLedger {
+  id               String     @id @default(cuid())
+  userId           String
+  user             User       @relation(fields: [userId], references: [id])
+  yearMonth        String
+  type             LedgerType
+  amount           Int // 부호 있음 (SPEND = 음수)
+  relatedExpenseId String?
+  relatedRequestId String?
+  memo             String?
+  createdAt        DateTime   @default(now())
+
+  @@index([userId, yearMonth])
 }

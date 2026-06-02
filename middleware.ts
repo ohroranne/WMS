@@ -16,6 +16,9 @@ export const config = {
     "/dashboard/:path*",
     "/admin",
     "/admin/:path*",
+    // Story 2.1: 사원 사용 내역 등록 라우트도 세션 보호 대상.
+    "/expenses",
+    "/expenses/:path*",
     // Story 1.4: 최초 로그인 강제 변경 화면도 보호 + 강제 리다이렉트 콜백의
     // 예외 경로로 다뤄야 하므로 matcher 에 포함시킨다.
     "/change-password",
