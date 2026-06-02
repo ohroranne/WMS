@@ -28,6 +28,9 @@ npm-debug.log*
 # Hammoc IDE 세션 내부 파일 (개인 작업환경)
 /.hammoc/
 
+# Dev agent 스크래치(검증 스크립트·디버그 로그 등 — 일회성, 영구 기록은 docs/qa/ 에)
+/.ai/
+
 # 이전 파이썬(Flask) 시제품 — 새 앱과 별개, DB·사진 포함되어 기록 제외
 /archive/
 

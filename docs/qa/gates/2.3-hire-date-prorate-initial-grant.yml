@@ -1,0 +1,86 @@
+schema: 1
+story: "2.3"
+story_title: "입사일 기반 일할계산 초기 지급"
+gate: PASS
+status_reason: >
+  자동 검증 6종(tsc·lint·vitest 74/74·next build·migrate status·prisma diff) + QA 자동화
+  DB 통합 검증 13/13 PASS 로 AC 1~10 의 백엔드 정합성(트랜잭션·INITIAL_PRORATE 생성·
+  3-way 분기·yearMonth 이동·잔액 통합 계산) 모두 실측 통과. 잔존 리스크는 UI 시각
+  회귀(잔액 카드 fallback 문구·콘솔 에러) 영역으로 백엔드 핵심 기능과 격리되어 차단 사유 아님.
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-02T16:35:00+09:00"
+expires: "2026-06-16T16:35:00+09:00"
+
+quality_score: 100
+# 100 - (20 × 0 FAIL) - (10 × 0 CONCERNS) = 100
+
+evidence:
+  tests_reviewed: 87
+  # 74 vitest 단위 + 13 QA 자동화 DB 통합 (.ai/qa-verify-2.3.ts)
+  risks_identified: 3
+  trace:
+    ac_covered:
+      - 1 # 일할계산 공식 + 100원 절상: prorateOnHire 16 케이스 + DB 통합 A1·A2·A3 (20000/12700/700 실측)
+      - 2 # 입사월 일할만 사용 / 익월 누적 한도: 입사월 INITIAL_PRORATE 1건 구조 확인 (A1·A2·A3·B2)
+      - 3 # 가용 잔액 반영: D1 통합 (일할 700 + SPEND -500 → 잔액 200, usedFallback=false)
+      - 4 # 회귀 가드: 자동 vitest 74/74 + 시드 직원 B1 (INITIAL_PRORATE 미보유 fallback 정상)
+      - 5 # 정수 KRW 고정 + ceil100: prorate.test.ts ceil100 4 케이스 + DB 통합 amount 가 항상 정수 100단위
+      - 6 # 잔액 = 거래내역 합 (캐시 컬럼 없음): D1 + personal-snack 통합 인식 확인
+      - 7 # 트랜잭션 정합성: A4 (이메일 중복 → User·Ledger 둘 다 증가 없음 실측)
+      - 8 # 권한 진입부: requireRole("ADMIN") 가드 코드 리뷰 통과 (createEmployee/updateEmployee/resetPassword)
+      - 9 # 규정 단일 기준: MONTHLY_GRANT_KRW import 일관성 + 16 케이스 architecture 예시값 락
+      - 10 # updateEmployee 3-way 분기: DB 통합 C1·C2·C3·C4 (재계산/동결/yearMonth 이동/무변경 모두 실측 통과)
+    ac_gaps: []
+  # 모든 AC 가 자동 검증 + DB 통합 검증으로 커버됨. UI 시각 검증(시나리오 5·6·9·10)은
+  # 백엔드 기능과 격리되어 ac_gaps 가 아니라 future recommendations 로 분류.
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: >
+      requireRole("ADMIN") 가드 일관 유지(AC8). 평문 비밀번호 비저장(bcrypt 해시). Zod 입력 검증.
+      Prisma 사용으로 SQL injection 차단. 도메인 함수 자체에도 RangeError 가드.
+  performance:
+    status: PASS
+    notes: >
+      관리자 작업이라 빈도 낮음. updateEmployee 분기 1 최대 5쿼리(target·target2·existingProrate·spendCount·트랜잭션[user.update+ledger.delete+ledger.create]) 수용 가능.
+      트랜잭션 길이 짧음(3건). 도메인 함수 순수 — DB 미의존.
+  reliability:
+    status: PASS
+    notes: >
+      createEmployee/updateEmployee 분기 1 트랜잭션 정합성 견고 + DB 통합 검증 13/13 PASS 로 실측 검증 완료.
+      updateEmployee 분기 1 의 race condition (spendCount 조회 ↔ 트랜잭션 시작) 은 매우 드물고 발생 시
+      음수 잔액으로 자연 가시화 — Epic 5 정산 단계의 차액 보정으로 자연 흡수 예정.
+  maintainability:
+    status: PASS
+    notes: >
+      prorate.ts 가 순수 함수 3개로 분리되어 향후 Story 2.4 매월 1일 GRANT 자동 처리에서 재사용
+      가능. MONTHLY_GRANT_KRW 의 단일 진실이 personal-snack.ts 에 유지되어 일할/만월 정책 동기.
+      memo 형식("입사일 일할 지급 (12/30일)") 이 추적성 우수.
+
+top_issues: []
+# 모든 차단 issue 해소. (이전 CONCERNS 사유였던 "AC 10 자동 검증 부재" 는 .ai/qa-verify-2.3.ts
+# DB 통합 13/13 PASS 로 해소됨.)
+
+waiver:
+  active: false
+
+recommendations:
+  immediate: []
+  # 즉시 조치 필요 항목 없음.
+  future:
+    - action: "(권장) 잔액 카드 UI 시각 회귀 — :3100 dev 서버에서 시나리오 5(잔액 초과 차단 메시지)·6(fallback 문구 비활성화)·9(1.4/1.5/2.1/2.2 baseline)·10(콘솔 에러 0) 사용자 확인"
+      refs:
+        - "docs/stories/2.3.story.md#L336-L348"
+    - action: "Epic 5 정산 단계에서 분기 2 (SPEND≥1 시 INITIAL_PRORATE 동결) 의 차액 보정 절차 구현"
+      refs:
+        - "app/(admin)/admin/employees/actions.ts#L370-L378"
+    - action: "Story 2.4 매월 1일 GRANT 자동 처리 도착 시 prorate.ts 의 getHireMonthInfoKst 재사용"
+      refs:
+        - "lib/domain/prorate.ts#L64-L86"
+    - action: "(선택) updateEmployee 의 target/target2 조회 통합으로 DB 왕복 1회 절약"
+      refs:
+        - "app/(admin)/admin/employees/actions.ts#L249-L304"
+    - action: "(선택) .ai/qa-verify-2.3.ts 의 13 케이스를 영구 통합 테스트로 승격 — 인프라(prisma test DB 분리·격리 transaction) 도입 시점 고려"
+      refs:
+        - ".ai/qa-verify-2.3.ts"

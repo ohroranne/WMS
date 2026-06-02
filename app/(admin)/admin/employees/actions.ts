@@ -13,6 +13,7 @@ import {
   canDeactivateOrDemote,
 } from "@/lib/domain/employee-guard";
 import { generateTempPassword } from "@/lib/domain/password";
+import { getHireMonthInfoKst, prorateOnHire } from "@/lib/domain/prorate";
 
 // 관리자의 직원 등록/재발급 서버 액션.
 // 공통 규칙(코딩 표준):
@@ -105,18 +106,40 @@ export async function createEmployee(
   const tempPassword = generateTempPassword();
   const hashedPassword = await bcrypt.hash(tempPassword, 10);
 
-  // 8) 사용자 생성 (mustChangePassword 기본 true — 최초 로그인 시 변경 강제)
+  // 8) 사용자 + 입사월 일할 지급 거래내역(INITIAL_PRORATE) 을 한 트랜잭션에서 생성.
+  //    - 부분 성공 금지(AC7): User 만 생기고 거래내역이 빠지면 그 직원의 잔액이 영구히
+  //      fallback 20,000 으로 표시되어 사실과 불일치. P2002(중복 이메일) 는 트랜잭션 밖에서
+  //      catch 해 자동 롤백 신뢰.
   try {
-    const created = await prisma.user.create({
-      data: {
-        email: normalizedEmail,
-        name,
-        hashedPassword,
-        role: role as Role,
-        hireDate: hireDateTime,
-        // mustChangePassword/status 는 스키마 기본값(true/ACTIVE) 사용
-      },
-      select: { name: true, email: true },
+    const created = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          email: normalizedEmail,
+          name,
+          hashedPassword,
+          role: role as Role,
+          hireDate: hireDateTime,
+          // mustChangePassword/status 는 스키마 기본값(true/ACTIVE) 사용
+        },
+        select: { id: true, name: true, email: true },
+      });
+
+      // 입사월 정보(KST) → 일할 지급액 (규정 7.1조 / PRD FR9)
+      const { yearMonth, hireDay, daysInMonth } =
+        getHireMonthInfoKst(hireDateTime);
+      const prorateKrw = prorateOnHire({ hireDay, daysInMonth });
+
+      await tx.personalLedger.create({
+        data: {
+          userId: user.id,
+          yearMonth,
+          type: "INITIAL_PRORATE",
+          amount: prorateKrw, // 양수 — 지급
+          memo: `입사일 일할 지급 (${hireDay}/${daysInMonth}일)`,
+        },
+      });
+
+      return user;
     });
 
     return {
@@ -270,30 +293,112 @@ export async function updateEmployee(input: {
     return { ok: false, message: "입사일이 올바른 날짜가 아닙니다." };
   }
 
-  // 7) 업데이트
+  // 7) 입사일이 실제로 바뀌었는지 확인 (Date.getTime() 비교 — KST 자정 동일 시점이면 변경 없음).
+  //    바뀌었으면 입사월 INITIAL_PRORATE 재계산이 필요한지 SPEND 카운트로 분기.
+  const target2 = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { hireDate: true },
+  });
+  const hireDateChanged =
+    target2 != null &&
+    target2.hireDate.getTime() !== hireDateTime.getTime();
+
+  let recalcNotice: string | undefined; // 결과 메시지에 덧붙일 안내 (분기 1 또는 2)
+
+  // 8) 업데이트 — 세 분기:
+  //    (8-A) 입사일 변경 + SPEND 0건 → 트랜잭션으로 user.update + INITIAL_PRORATE 재계산
+  //    (8-B) 입사일 변경 + SPEND ≥1건 → user.update 만, INITIAL_PRORATE 손대지 않음(경고)
+  //    (8-C) 입사일 무변경 → 기존 단발 user.update
   try {
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        name,
-        hireDate: hireDateTime,
-        role,
-        status,
-      },
-    });
+    if (hireDateChanged) {
+      // 새 입사일 기준 yearMonth · 일할액
+      const newInfo = getHireMonthInfoKst(hireDateTime);
+      const newProrateKrw = prorateOnHire({
+        hireDay: newInfo.hireDay,
+        daysInMonth: newInfo.daysInMonth,
+      });
+
+      // 기존 INITIAL_PRORATE 행 조회 (어느 yearMonth 에 있는지 확인)
+      const existingProrate = await prisma.personalLedger.findFirst({
+        where: { userId, type: "INITIAL_PRORATE" },
+        select: { id: true, yearMonth: true, amount: true },
+      });
+
+      // 입사월(들) 의 SPEND 카운트 — 기존 yearMonth + 새 yearMonth 둘 다 체크
+      const spendYearMonths = [
+        existingProrate?.yearMonth,
+        newInfo.yearMonth,
+      ].filter((ym): ym is string => !!ym);
+      const spendCount =
+        spendYearMonths.length === 0
+          ? 0
+          : await prisma.personalLedger.count({
+              where: {
+                userId,
+                type: "SPEND",
+                yearMonth: { in: spendYearMonths },
+              },
+            });
+
+      if (spendCount === 0) {
+        // 분기 1 — 미사용: 자동 재계산
+        await prisma.$transaction(async (tx) => {
+          await tx.user.update({
+            where: { id: userId },
+            data: { name, hireDate: hireDateTime, role, status },
+          });
+          if (existingProrate) {
+            await tx.personalLedger.delete({
+              where: { id: existingProrate.id },
+            });
+          }
+          await tx.personalLedger.create({
+            data: {
+              userId,
+              yearMonth: newInfo.yearMonth,
+              type: "INITIAL_PRORATE",
+              amount: newProrateKrw,
+              memo: `입사일 일할 지급 (${newInfo.hireDay}/${newInfo.daysInMonth}일) — 입사일 수정 반영`,
+            },
+          });
+        });
+
+        const oldAmount = existingProrate?.amount ?? 0;
+        recalcNotice = ` 일할 지급액이 ${oldAmount.toLocaleString(
+          "ko-KR",
+        )}원에서 ${newProrateKrw.toLocaleString("ko-KR")}원으로 갱신되었습니다.`;
+      } else {
+        // 분기 2 — 사용 내역 있음: user 만 업데이트, INITIAL_PRORATE 손대지 않음
+        await prisma.user.update({
+          where: { id: userId },
+          data: { name, hireDate: hireDateTime, role, status },
+        });
+        recalcNotice =
+          " ※ 이미 사용 내역이 있어 입사일 일할 지급액은 그대로 유지됩니다. 차액은 정산 단계에서 별도 보정됩니다.";
+      }
+    } else {
+      // 입사일 변경 없음 — 기존 흐름 그대로 (이름·역할·상태만 갱신)
+      await prisma.user.update({
+        where: { id: userId },
+        data: { name, hireDate: hireDateTime, role, status },
+      });
+    }
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2025"
     ) {
-      // update 시점에 대상이 사라진 경우(매우 드문 동시성)
+      // update 시점에 대상이 사라진 경우(매우 드문 동시성) — 트랜잭션 자동 롤백.
       return { ok: false, message: "대상 직원을 찾을 수 없습니다." };
     }
     throw error;
   }
 
-  // 8) 목록 즉시 갱신
+  // 9) 목록 즉시 갱신
   revalidatePath("/admin/employees");
 
-  return { ok: true, message: "직원 정보가 수정되었습니다." };
+  return {
+    ok: true,
+    message: `직원 정보가 수정되었습니다.${recalcNotice ?? ""}`,
+  };
 }
