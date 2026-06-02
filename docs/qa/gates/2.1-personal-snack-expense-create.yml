@@ -1,0 +1,72 @@
+schema: 1
+story: "2.1"
+story_title: "개인 간식비 사용 내역 등록 (사진 포함)"
+gate: PASS
+status_reason: "Epic 2 의 첫 돈 거래 모델(Expense/Attachment/PersonalLedger) 토대를 트랜잭션 정합성·정수 KRW·디스크 보안(외부 정적 노출 차단·UUID 강제 파일명·경로 탈출 차단·MIME 화이트리스트)·권한 분리(FR13) 기준을 모두 충족하며 안정적으로 구축. AC 1~8 코드·자동화 테스트·수동 점검으로 확인되었고, 끝단 점검 중 발견된 결함 5건이 본 스토리 내에서 모두 수정·회귀 재검증됨. 시나리오 10번(안드로이드 HEIC)만 환경 미확보로 후속 점검 항목으로 이월(스토리 명시 허용 조건)."
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-02T00:00:00Z"
+
+waiver: { active: false }
+
+top_issues: []
+
+quality_score: 95
+expires: "2026-06-16T00:00:00Z"
+
+evidence:
+  tests_reviewed: 12 # 신규: files.test.ts 5 + expense.test.ts 7 (전체 50/50 통과)
+  risks_identified: 5 # 스토리 R1~R5 모두 완화 적용 확인
+  trace:
+    ac_covered: [1, 2, 3, 4, 5, 6, 7, 8]
+    ac_gaps: []
+    notes:
+      - "AC1 (금액·일자·매장·메모·카테고리=PERSONAL_SNACK): PersonalExpenseForm 5필드 + actions.ts 강제 category."
+      - "AC2 (사진 1장 / 카메라+갤러리): accept 화이트리스트, capture 속성 제거로 갤러리 선택 허용."
+      - "AC3 (필수항목 누락 거부): 클라 1차 검증 + Zod 서버 재검증 + File 별도 분기 + MIME/용량."
+      - "AC4 (payerId=본인 / 사내 디스크 저장 / 외부 정적 URL 비노출): /api/files/[id] 권한 검증 후 스트리밍."
+      - "AC5 (등록 직후 본인 목록 노출): revalidatePath + RecentPersonalExpenses 5건 카드 목록."
+      - "AC6 (회귀 가드 baseline): middleware matcher 확장 + (employee)/layout.tsx 신설 + actions requireUser → 3중 방어."
+      - "AC7 (정수 KRW): schema Int / Zod regex /^\\d+$/ / amount: -amount(SPEND)."
+      - "AC8 (트랜잭션 정합성): prisma.$transaction 으로 Expense+Attachment+PersonalLedger 한 번에, 실패 시 fs.unlink 보상."
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: "다층 방어 확인 — (1) MIME+확장자 화이트리스트(jpg/png/webp/heic/heif/jfif), (2) UUID 강제 파일명으로 originalName 의 경로 조작 무력화, (3) getAbsolutePath 의 path.relative 검사로 디렉토리 트래버설 차단, (4) /api/files/[id] 의 세션→소유자/관리자 권한→경로 검증 4단계, (5) Cache-Control: private, no-store, (6) 401/404/403 분기로 정보 노출 최소화, (7) 계정 상태 검사(lib/auth.ts:69)로 INACTIVE 차단 유지. EXIF 위치정보 제거 미적용은 사내망+권한 검증 라우트 제한으로 위험 수용(NFR4 5년 보관 정책 내 자연스러운 경계)."
+  performance:
+    status: PASS
+    notes: "디스크 IO 를 트랜잭션 밖으로 분리해 DB 락 시간 최소화. Expense 인덱스 2개(yearMonth+category, payerId+category) + PersonalLedger 인덱스 1개(userId+yearMonth) 가 2.2 잔액 조회·Epic 5 정산까지 커버. RecentPersonalExpenses 는 take=5 + 첫 첨부 1건만 select 로 N+1 차단. 8명 규모·10MB 사진 단건 등록에 응답 1초 목표 충분(이미지 리사이즈/EXIF 제거 미도입은 의도된 MVP 결정)."
+  reliability:
+    status: PASS
+    notes: "트랜잭션 정합성(R2) 핵심 완화 적용 — 디스크 저장 성공 후 prisma.$transaction 안에서 3개 모델 함께 생성, 트랜잭션 실패 시 fs.unlink 로 고아 파일 best-effort 정리. 마이그레이션은 신규 테이블/enum 만 추가해 기존 User 데이터에 영향 0. 결제 일자 범위 검증(2020-01-01 ≤ paidAt < 내일 KST)으로 브라우저 0000→0001 보정 케이스 차단. dev 모드 함정 가드(옵셔널 체이닝) 유지."
+  maintainability:
+    status: PASS
+    notes: "도메인 함수(parsePaidAtKst/toYearMonthKst)는 DB·파일 IO 미의존 순수 함수로 분리되어 7케이스 단위 테스트로 검증. files.ts 는 화이트리스트·용량·경로 검증을 단일 책임으로 응집. 액션 내 트랜잭션을 별도 서비스 레이어로 추상화하지 않은 결정은 MVP 단순성 원칙과 일치(Epic 3 회식비 등록 추가 시 lib/services/expense-service.ts 로 추출 권장 — Dev Notes 명시). 디자인 토큰(brand-navy/blue/cyan)만 사용해 1.6 규칙 답습, 외부 아이콘·새 색·next/image 미도입."
+
+risk_summary:
+  totals: { critical: 0, high: 0, medium: 0, low: 3 }
+  recommendations:
+    must_fix: []
+    monitor:
+      - "고아 파일 누적 모니터링 — 트랜잭션 실패 후 fs.unlink 가 실패한 경우 ./data/uploads/<yearMonth>/ 에 잔존. Epic 5 보강 후보로 정리 잡 도입 검토(스토리 Dev Notes 백로그 행)."
+      - "안드로이드 HEIC 호환성(시나리오 10) — 환경 미확보로 후속 점검. 사내 Docker 배포 후 실제 사용자 검증 필요. HEIC→JPEG 자동 변환은 별도 스토리."
+      - "AUTH_TRUST_HOST=true 운영 가정 — 사내망 한정 노출을 전제로 한 결정. 향후 공개 인터넷 노출 시 호스트 헤더 검증 정책 재검토 필요(별도 스토리)."
+
+recommendations:
+  immediate: [] # 차단 항목 없음
+  future:
+    - action: "RecentPersonalExpenses 의 img alt 텍스트를 '[매장] 영수증' 처럼 의미 있는 값으로 채워 접근성 보강."
+      refs: ["components/expenses/RecentPersonalExpenses.tsx:47-48"]
+    - action: "고아 파일 정리 잡 추가 — 트랜잭션 실패 후 잔존 파일 누적 모니터링 + 주기적 정리(Epic 5 후보)."
+      refs: ["app/(employee)/expenses/personal/actions.ts:174-180", "lib/files.ts"]
+    - action: "이미지 리사이즈·EXIF 제거 도입 검토 — NFR4 5년 보관 누적 시 디스크 사용량 보호 + 위치정보 유출 방어."
+      refs: ["lib/files.ts:75-76"]
+    - action: "ActionResult<T> 표준 union(discriminated) 으로 전 액션 일괄 전환(Epic 1·2 완료 후 별도 정리 스토리). 본 스토리는 베이스라인 답습 결정 — 일관성 유지."
+      refs: ["docs/architecture/error-handling-strategy.md"]
+    - action: "서비스 레이어 추출 — 회식비(Epic 3)·공용비 등록이 추가되면 lib/services/expense-service.ts 로 트랜잭션 패턴 통합."
+      refs: ["app/(employee)/expenses/personal/actions.ts:130-165"]
+
+history:
+  - at: "2026-06-02T00:00:00Z"
+    gate: PASS
+    note: "Story 2.1 최초 리뷰. AC1~8 충족(시나리오 10 환경 미확보 후속), 50/50 테스트·typecheck 0·lint 0·build 정상, 끝단 점검 중 결함 5건 본 스토리 내 수정·회귀 재검증 완료. Future 권장 5건은 모두 후속 스토리·운영 모니터링 항목으로 분류."
