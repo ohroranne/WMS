@@ -66,3 +66,33 @@ export function exceedsBalance(
 ): boolean {
   return amountKrw > balanceKrw;
 }
+
+// ─── Story 2.4: 매월 1일 자동 처리 — 이월·신규지급·소멸 계산 ────────────
+// 규정 3.2조 — 매월 1일 개인 간식비 이월·신규지급·누적한도 초과 소멸 계산.
+// 순수 함수 — DB·Date 미의존. 한 직원·한 yearMonth 의 입력값만으로 결과가 결정된다.
+//
+// 공식:
+//   carryover  = max(0, previousBalance)              // 음수 잔액 가드(비즈니스적으로 0 이상)
+//   grant      = MONTHLY_GRANT_KRW                     // 20,000
+//   projected  = carryover + grant
+//   expired    = max(0, projected − PERSONAL_CAP_KRW)  // 한도 40,000 초과분
+//   newBalance = projected − expired                  // 새 yearMonth 시작 잔액
+export const PERSONAL_CAP_KRW = 40_000;
+
+export function rolloverPersonalSnack(input: { previousBalance: number }): {
+  carryover: number;
+  grant: number;
+  expired: number;
+  newBalance: number;
+} {
+  const { previousBalance } = input;
+  if (!Number.isInteger(previousBalance)) {
+    throw new RangeError("previousBalance 는 정수여야 합니다.");
+  }
+  const carryover = Math.max(0, previousBalance);
+  const grant = MONTHLY_GRANT_KRW;
+  const projected = carryover + grant;
+  const expired = Math.max(0, projected - PERSONAL_CAP_KRW);
+  const newBalance = projected - expired;
+  return { carryover, grant, expired, newBalance };
+}

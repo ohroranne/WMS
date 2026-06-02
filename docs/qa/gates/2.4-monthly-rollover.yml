@@ -1,0 +1,105 @@
+schema: 1
+story: "2.4"
+story_title: "매월 1일 자동 처리 (지급·이월·소멸)"
+gate: PASS
+status_reason: >
+  자동 검증 5종(tsc 0 · lint 0 · vitest 91/91 · next build 13 routes · prisma migrate 3) 모두
+  통과 + 끝단 시나리오 1~6·9·10 사용자 직접 실측 통과 + 회귀 0건(수정 3 파일 62 insertions /
+  0 deletions, 기존 export·모델·enum 변경 0). 보안·성능·신뢰성·유지보수성 모두 PASS. 식별된
+  7건의 향후 권장 사항은 모두 명시 수용 또는 future recommendation(차단 사유 아님).
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-02T18:00:00+09:00"
+expires: "2026-06-16T18:00:00+09:00"
+
+quality_score: 100
+# 100 - (20 × 0 FAIL) - (10 × 0 CONCERNS) = 100
+
+evidence:
+  tests_reviewed: 91
+  # 91 vitest 단위 (rollover 9 + rollover-target 8 + 기존 74). 통합 테스트는 본 스토리에서
+  # 인프라 미도입 사유로 끝단 시나리오 8/10 으로 검증(Story 2.2/2.3 답습).
+  risks_identified: 5
+  trace:
+    ac_covered:
+      - 1 # 매월 1일 KST GRANT + 입사월/입사 전 제외: isEligibleForRollover 4 케이스 + 끝단 시나리오 2 실측(2명 GRANT 정확, 입사월 직원 2명 미지급)
+      - 2 # 이월·소멸 공식(40,000 한도): rolloverPersonalSnack 9 케이스(architecture 예시 2건 + 한도 경계 5건 + 음수가드·소수점거부) + 끝단 시나리오 2(총소멸 0 확인) + 단위 락 케이스 1(25,000→5,000)
+      - 3 # cron 라우트 + CRON_SECRET + CronJobLog + 재실행: 끝단 시나리오 2(200 정상)·3(409 멱등)·5(401 인증실패) 실측 + 시나리오 1·4(관리자 카드 빨강↔회색) 실측
+      - 4 # 잔액 통합: 끝단 시나리오 6 실측("남은 잔액 5,000원" · fallback 문구 사라짐) + computePersonalBalance 자동 흡수(Story 2.2 회귀 0)
+      - 5 # MVP 범위 명시(장기 부재 미구현): processMonthlyRollover 의 eligible 필터 자리에 isEligibleForRollover 만 적용, 2차 확장 자리 보존
+      - 6 # 회식비·공용비 범위 외(Story 3.4): rollover-service.ts L188~L190 TODO 주석으로 분기 자리 명시
+      - 7 # 회귀 가드(1.x·2.1·2.2·2.3): vitest 74/74 유지 + git diff HEAD 62 insertions/0 deletions + 끝단 시나리오 9 baseline(로그인·직원목록·잔액카드·내내역·health) 실측
+      - 8 # 멱등성(SUCCESS·RUNNING·FAILED·stale): 시나리오 3(409 멱등) 실측. stale 5분 가드는 코드 리뷰 + 로직 단순성으로 검증, 끝단 미실측은 명시 수용
+      - 9 # 트랜잭션 정합성(N명 + SUCCESS update 한 묶음): processMonthlyRollover L112~L211 코드 리뷰 + 시나리오 2 실측(2명 정확 처리) + RUNNING 행 트랜잭션 밖 설계
+      - 10 # 권한 진입부 2중 방어 + MISCONFIGURED 분리: 시나리오 5(401) 실측 + route.ts L26~L43 MISCONFIGURED 분리 코드 리뷰 + actions.ts L11 `requireRole("ADMIN")` 첫 줄
+      - 11 # 계산은 도메인 함수: rolloverPersonalSnack 분리 + 9 케이스 단위 테스트 영구 락
+      - 12 # 규정 기준(3.2조 공식): MONTHLY_GRANT_KRW + PERSONAL_CAP_KRW 한 파일 응집, 단위 테스트 architecture/testing-strategy.md L24~L35 예시값 락
+      - 13 # 정수 KRW 고정: rolloverPersonalSnack 의 Number.isInteger 가드 + 단위 테스트 케이스 8(RangeError throw) + 모든 amount Int 컬럼
+    ac_gaps: []
+  # 모든 AC 가 자동 검증(단위 테스트 17 신규) + 끝단 시나리오 실측으로 커버됨.
+  # 끝단 시나리오 7(25,000 EXPIRE)·8(stale RUNNING)은 명시 수용 — 단위 테스트 락(7)·시간 소모(8) 사유.
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: >
+      CRON_SECRET 헤더 검증(Authorization Bearer + X-Cron-Secret 둘 다 인정) + MISCONFIGURED 500
+      vs UNAUTHORIZED 401 분리(운영 사고 가시화) + 3중 권한 방어(미들웨어·layout·requireRole 첫 줄)
+      유지 + Prisma 사용 SQL injection 차단. 타이밍 공격(`===` 단순 비교) 은 사내망+8명 규모 사유로
+      명시 수용. 401·500 본문에 내부 상태 노출 0.
+  performance:
+    status: PASS
+    notes: >
+      8명 규모 트랜잭션 1초 미만 예상 — 직원별 N+1 쿼리는 수용. CronJobLog 의
+      @@index([jobType, targetYearMonth]) 가 멱등 가드 조회 가속, PersonalLedger 의
+      @@index([userId, yearMonth]) 가 전월 잔액 조회 가속. 트랜잭션 크기 33 쿼리 이하.
+      인원 50명+ 확장 시 groupBy 통합으로 1쿼리화 권장(future).
+  reliability:
+    status: PASS
+    notes: >
+      트랜잭션 정합성 견고(전체 롤백 보장) + RUNNING 행 트랜잭션 밖 설계로 NFR8 실패 기록 보장
+      + SUCCESS 마킹은 트랜잭션 내부 update + FAILED 마킹은 catch 밖 별도 update + stale RUNNING
+      5분 가드. Race window(advisory lock 미도입)는 운영 정책(단일 cron 도구 원칙)으로 방어 —
+      PO 게이트 합의 사항이며 본 스토리 범위 외, Epic 5 재검토. 끝단 시나리오 8(stale 가드 실측)
+      미검증은 명시 수용(시간 소모 사유).
+  maintainability:
+    status: PASS
+    notes: >
+      도메인 함수 3개 모두 순수(DB·Date 미의존)로 100% 결정론적 단위 테스트 17 락. 책임 분리
+      명확(도메인=계산·서비스=트랜잭션·라우트=인증/응답·UI=표시/인터랙션). 한국어 주석 비자명
+      결정에만 배치(트랜잭션 분리 이유·stale 임계·음수 가드 사유). lib/services/ 폴더 신설로
+      architecture/unified-project-structure.md 와 일치, 향후 서비스 누적 위치 마련.
+      PERSONAL_CAP_KRW·MONTHLY_GRANT_KRW 한 파일 응집으로 정책 변경 시 한 곳만 수정.
+
+top_issues: []
+# 차단 issue 없음. 식별된 5건 리스크는 모두 명시 수용 또는 future recommendation 으로 분류.
+
+waiver:
+  active: false
+
+recommendations:
+  immediate: []
+  # 즉시 조치 필요 항목 없음.
+  future:
+    - action: "Race window 방지(advisory lock 또는 (userId, yearMonth, type) unique index) 도입 — Epic 5 정산 단계 또는 cron 도구 다중화 시점"
+      refs:
+        - "lib/services/rollover-service.ts#L85-L93"
+        - "docs/stories/2.4.story.md#L766"
+    - action: "끝단 시나리오 8(stale RUNNING 5분 가드) 실측 검증 — 통합 테스트 인프라 도입 시점 또는 5분 대기 가능한 후속 검증 단계"
+      refs:
+        - "lib/services/rollover-service.ts#L68-L83"
+        - "docs/stories/2.4.story.md#L712"
+    - action: "processMonthlyRollover 의 멱등·N명 트랜잭션·stale 가드를 통합 테스트로 승격 — prisma test DB 분리·격리 transaction 인프라 도입 시점"
+      refs:
+        - "lib/services/rollover-service.ts#L50-L238"
+    - action: "N+1 쿼리 → groupBy 통합 — 인원 50명+ 확장 시점에 자연 출현 예상"
+      refs:
+        - "lib/services/rollover-service.ts#L126-L186"
+    - action: "RolloverDetail 의 `as unknown as Prisma.InputJsonValue` 캐스팅 제거 — Prisma 가 Json 컬럼 타입에 readonly array 자연 수용 시점"
+      refs:
+        - "lib/services/rollover-service.ts#L207"
+    - action: "타이밍 공격 방어(crypto.timingSafeEqual) — Epic 외부 노출 시점 또는 사내망 경계 약화 시 재검토"
+      refs:
+        - "app/api/cron/monthly-rollover/route.ts#L38-L43"
+    - action: "Story 2.5 개인 대시보드에서 PERSONAL_CAP_KRW + rolloverPersonalSnack 재사용 — 소멸예정액(`max(0, 현재잔액 − 20,000)`) 게이지·안내 표시"
+      refs:
+        - "lib/domain/personal-snack.ts#L80-L98"

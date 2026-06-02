@@ -124,3 +124,31 @@ model PersonalLedger {
 
   @@index([userId, yearMonth])
 }
+
+// ─── Story 2.4: 매월 1일 자동 처리(MONTHLY_ROLLOVER) 실행 기록 ────────
+// 멱등성·재실행 근거(NFR8). architecture/database-schema.md L18·L19·L148~L157 정의 답습.
+// 본 스토리는 jobType = MONTHLY_ROLLOVER 만 사용. PURCHASE_BATCH 는 Epic 4 도착 시점에
+// 이 모델·enum 을 그대로 재사용한다(스키마 변경 없이 jobType 값만 추가 사용).
+
+enum JobType {
+  MONTHLY_ROLLOVER
+  PURCHASE_BATCH
+}
+
+enum JobStatus {
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+model CronJobLog {
+  id              String    @id @default(cuid())
+  jobType         JobType
+  targetYearMonth String // "2026-07"
+  status          JobStatus
+  detail          Json? // 성공 시 headcount·총지급·총이월·총소멸·직원별 결과
+  startedAt       DateTime  @default(now())
+  finishedAt      DateTime?
+
+  @@index([jobType, targetYearMonth])
+}
