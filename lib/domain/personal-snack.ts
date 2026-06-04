@@ -165,3 +165,37 @@ export function nextRolloverYearMonthKst(now: Date): string {
   const nextMonth = month === 12 ? 1 : month + 1;
   return `${nextYear}-${String(nextMonth).padStart(2, "0")}`;
 }
+
+// ─── Story 2.6: 개인 간식비 환불 — 환불 가능 금액 검증 ─────────────────
+// 규정 3.2조 — 환불·결제 취소는 잔액 복원. MVP 는 원 결제 1건당 환불 1회만 허용.
+// (부분 환불 1회 가능, 추가 환불은 Story 2.1 신규 사용 등록 흐름으로 분리.)
+//
+// 공식:
+//   유효 입력: originalAmount > 0 (정수) · 1 ≤ refundAmount ≤ originalAmount (정수)
+//   반환: { ok: true } 또는 { ok: false, reason: <한국어 메시지> }
+//
+// 경계:
+//   - originalAmount 가 정수 아님/음수/0 → RangeError (오염 데이터)
+//   - refundAmount 가 정수 아님 → { ok: false, reason: "환불 금액은 정수(원)만 입력하세요." }
+//   - refundAmount < 1 → { ok: false, reason: "환불 금액은 1원 이상이어야 합니다." }
+//   - refundAmount > originalAmount → { ok: false, reason: "환불 금액은 원 결제 금액을 초과할 수 없습니다." }
+//   - 그 외 → { ok: true }
+export function computeRefundableAmount(input: {
+  originalAmount: number;
+  refundAmount: number;
+}): { ok: true } | { ok: false; reason: string } {
+  const { originalAmount, refundAmount } = input;
+  if (!Number.isInteger(originalAmount) || originalAmount <= 0) {
+    throw new RangeError("originalAmount 는 양의 정수여야 합니다.");
+  }
+  if (!Number.isInteger(refundAmount)) {
+    return { ok: false, reason: "환불 금액은 정수(원)만 입력하세요." };
+  }
+  if (refundAmount < 1) {
+    return { ok: false, reason: "환불 금액은 1원 이상이어야 합니다." };
+  }
+  if (refundAmount > originalAmount) {
+    return { ok: false, reason: "환불 금액은 원 결제 금액을 초과할 수 없습니다." };
+  }
+  return { ok: true };
+}

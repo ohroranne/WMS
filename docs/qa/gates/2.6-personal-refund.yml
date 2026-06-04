@@ -1,0 +1,128 @@
+schema: 1
+story: "2.6"
+story_title: "환불·결제 취소 처리"
+gate: PASS
+status_reason: >
+  자동 검증 4종(lint 0 · tsc 0 · vitest 116/116 · next build 14 routes) 모두 통과 + 끝단
+  시나리오 1~11 사용자 직접 실측 통과 + 회귀 0건(수정 4 파일 / 신규 2 파일, +362 / -0,
+  명세된 회귀 가드 5 파일·디렉터리 변경 0). AC 12건 전부 자동 테스트(10 신규) 또는 끝단
+  시나리오로 커버. 보안(권한 3중 방어 + 4종 가드 재실행)·성능·신뢰성(NEXT_REDIRECT 방어망 + race
+  보호 + KST 자정 명시 계산)·유지보수성 모두 PASS. 식별된 4건은 모두 future recommendation
+  (차단 사유 아님).
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-04T15:10:00+09:00"
+expires: "2026-06-18T15:10:00+09:00"
+
+quality_score: 100
+# 100 - (20 × 0 FAIL) - (10 × 0 CONCERNS) = 100
+
+evidence:
+  tests_reviewed: 116
+  # 116 vitest 단위 (computeRefundableAmount 8 + computePersonalBalance REFUND 회귀 2
+  # + 2.5 종료 시점 106 기존). 통합·컴포넌트 테스트는 본 스토리에서 인프라 미도입 사유로
+  # 끝단 시나리오 11건으로 검증(Story 2.3·2.4·2.5 답습).
+  risks_identified: 4
+  trace:
+    ac_covered:
+      - 1 # 환불 등록 진입점·페이지·4종 가드·1회 제한: 페이지 가드 코드 리뷰 + Action 4종 가드 재실행 + status="ACTIVE" updateMany 로 1회 보장(부분 환불 후 ACTIVE → REFUNDED 전이로 버튼 자연 비노출) + 시나리오 1·2·4·5 실측
+      - 2 # 환불 금액 잔액 복원 + yearMonth=원 결제 yearMonth: prisma.$transaction 안에서 Expense.status="REFUNDED" updateMany + PersonalLedger REFUND(+) INSERT(yearMonth: expense.yearMonth) 코드 리뷰 + computePersonalBalance REFUND 회귀 단위 테스트 2 케이스(i·j) + 시나리오 1·2·3 실측
+      - 3 # 본인 내역·정산 반영: MyPersonalExpensesList 의 StatusBadge "환불됨" 자연 노출(Story 2.2 산출물 회귀 0) + revalidatePath("/expenses/personal") + revalidatePath("/dashboard") + 시나리오 1·3 실측(목록 빨간 배지 / 대시보드 잔액·게이지·소멸 예정액 즉시 갱신)
+      - 4 # 회귀 금지(1.x·2.1·2.2·2.3·2.4·2.5 산출물): git diff HEAD --stat 으로 수정 4 파일(actions.ts +241 / personal-snack.ts +34 / MyPersonalExpensesList.tsx +11 / personal-snack.test.ts +76) 신규 2 파일(refund/page.tsx + RefundForm.tsx) 모두 추가 only(-0 deletions). 명세된 회귀 가드 디렉터리·파일(PersonalBalanceCard·RecentPersonalExpenses·PersonalExpenseForm·rollover-service·components/dashboard/*·dashboard/page.tsx·schema.prisma·new/page.tsx·personal/page.tsx) git status 미노출 → 0줄 변경 확인
+      - 5 # 계산은 도메인 함수로: computeRefundableAmount 1개 함수 추가 + 8 케이스 단위 테스트로 락 + Server Action·페이지·폼 모두 인라인 검증식 0건(코드 리뷰 통과)
+      - 6 # 권한 진입부에서·본인 결제만(3중 방어): (a) 미들웨어 세션 검증 → (b) (employee)/layout.tsx EMPLOYEE/ADMIN 가드 → (c) refund/page.tsx 첫 줄 requireUser + 4종 가드 → (d) Server Action 입구에서 동일 4종 가드 재실행 + 시나리오 4(다른 직원 결제 직접 URL)·5(이미 환불) 실측
+      - 7 # 변경은 트랜잭션으로 + race 보호: prisma.$transaction 내부 (i) tx.expense.updateMany({where:{id,status:"ACTIVE"}}) affected.count===0 → throw "REFUND_RACE" / (ii) PersonalLedger create / (iii) (선택) Attachment create — 코드 리뷰 통과 + 시나리오 6(두 탭 동시) 실측(첫 성공·두 번째 "이미 환불된 결제입니다.")
+      - 8 # 입력은 Zod 로 검증: RefundInput 스키마(expenseId/refundAmount/refundedAt/reason) + 사진 별도 분기(ALLOWED_IMAGE_MIME·MAX_IMAGE_BYTES 재사용) + 모든 한국어 평어체 메시지 createPersonalExpense 톤 통일 + 시나리오 7(0원/초과/소수) 실측
+      - 9 # 정수 KRW + KST 시각 + yearMonth=원 결제: refundAmount Number.parseInt 정수 변환 후 도메인 함수 정수 검증 + parsePaidAtKst KST 자정 파싱 + PersonalLedger.yearMonth: expense.yearMonth 명시 + memo "환불일 YYYY-MM-DD: {사유}" 형식 + 코드 리뷰 통과
+      - 10 # 마감 월 보호 후속 의존: actions.ts L377 의 "// TODO(Epic 5): assertMonthOpen(expense.yearMonth)" 주석 명시(createPersonalExpense 와 동일 패턴 답습) — 본 MVP 차단 로직 비워둔 결정이 스토리 명세와 일치
+      - 11 # 모바일 폭(max-w-md): refund/page.tsx 의 main "max-w-md sm:max-w-2xl" + 카드 p-4 + RefundForm 의 form gap-4 + 시나리오 10(360px) 실측(가로 스크롤 없음)
+      - 12 # 서버 컴포넌트 우선 + 폼만 클라이언트: refund/page.tsx 'use client' 없음(서버 컴포넌트 — DB 조회 + 가드) + RefundForm.tsx 첫 줄 "use client" + useActionState/useFormStatus 패턴 PersonalExpenseForm 답습 + 코드 리뷰 통과
+    ac_gaps: []
+  # 모든 AC 가 자동 테스트 또는 끝단 시나리오 실측으로 커버됨. Server Action/페이지 통합 테스트
+  # 미도입은 Story 2.3·2.4·2.5 와 같은 결정 답습(testing-strategy.md L1~L19) — 끝단 시나리오
+  # 11건으로 보완.
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: >
+      권한 3중 방어 — (a) middleware 세션 검증 + (b) (employee)/layout.tsx 역할 가드 + (c)
+      refund/page.tsx 첫 줄 requireUser + 4종 가드(존재·payerId===user.id·category===
+      PERSONAL_SNACK·status===ACTIVE) + Server Action 입구에서 동일 4종 가드 재실행(클라이언트
+      직접 호출·URL 변조 방어). 입력은 Zod 서버 경계 재검증, 사진 MIME 화이트리스트(image/jpeg|png|
+      webp|heic|heif) + saveImage 내부에서 확장자 화이트리스트 재검증(MIME 만 위장하는 .pdf 차단)
+      + getAbsolutePath 의 path.relative 가드(.. 경로 탈출 차단). DB 는 Prisma(SQL injection 면역).
+      상태 메시지는 모두 정적 한국어(XSS 표면 없음 — React 자동 escape). race 보호로 더블 환불
+      차단 + 트랜잭션 ROLLBACK 시 사진 best-effort 정리.
+  performance:
+    status: PASS
+    notes: >
+      /refund 페이지 진입 — DB 쿼리 1건(expense.findUnique 단건 + 7 컬럼 select). Server Action —
+      findUnique 1 + 트랜잭션 내부 updateMany 1 + PersonalLedger create 1 + (선택) Attachment
+      create 1 = 최대 4 쿼리. 사진 디스크 저장은 트랜잭션 밖에서 먼저 수행(락 시간 최소화). 8명
+      규모에서 100ms 미만 예상. revalidatePath 는 필요한 2 경로(/expenses/personal·/dashboard)
+      만 호출. computeRefundableAmount 는 O(1) 순수 함수. next build 의 /expenses/personal/
+      [expenseId]/refund 라우트 2.48 kB / 112 kB First Load JS — 동급 폼 라우트와 동등.
+  reliability:
+    status: PASS
+    notes: >
+      도메인 함수 RangeError 가드(originalAmount 양의 정수) + 단위 테스트 8 케이스로 락.
+      트랜잭션 + 보상 처리(stored 사진 fs.unlink best-effort) + race 보호(updateMany count===0 →
+      throw "REFUND_RACE"). NEXT_REDIRECT 안전 패턴 — redirect() 를 try/catch 바깥에서 호출하고
+      catch 내부에 isRedirectError 분기 방어망(중복 안전). 미래 일자 검증을 v1.1 에서 명시적
+      "내일 KST 00:00" 계산으로 보강(기존 Date.now()+24h 빈틈 제거) — 클라이언트 onChange 핸들러
+      + 서버 재검증 두 층으로 락. 사용자 메시지 분기 정확: RACE → "이미 환불된 결제입니다." /
+      일반 → "환불 등록에 실패했습니다. 잠시 후 다시 시도해 주세요." 콘솔 로깅도 명시(운영 트레이싱).
+  maintainability:
+    status: PASS
+    notes: >
+      도메인 함수 1개 추가(computeRefundableAmount) — 페이지·Action 인라인 검증 0건(AC5 준수).
+      책임 분리 명확: 도메인=계산/Action=권한·트랜잭션·보상/페이지=조회·가드/폼=UX. 신규 파일 위치
+      모두 unified-project-structure.md 규칙 부합(app/(employee)/expenses/personal/[expenseId]/
+      refund/page.tsx + components/expenses/RefundForm.tsx). 기존 createPersonalExpense 패턴
+      일관성 — useActionState · saveImage · ALLOWED_IMAGE_MIME · parsePaidAtKst · 트랜잭션 race
+      보호 모두 답습. 한국어 주석은 비자명 결정(yearMonth 정합성·NEXT_REDIRECT 방어·KST 자정 명시
+      계산 사유)에만 배치. ledger entry type union 이 도메인 함수 안에 자체 정의되어 Prisma
+      enum 변경 시 추적 필요는 기존 부담 그대로(본 스토리 신규 부담 0).
+
+top_issues: []
+# 차단 issue 없음. 식별된 4건은 모두 future recommendation 으로 분류.
+
+waiver:
+  active: false
+
+recommendations:
+  immediate: []
+  # 즉시 조치 필요 항목 없음.
+  future:
+    - action: >
+        createPersonalExpense 의 "tomorrowKstStart = Date.now() + 24h" 빈틈을 본 스토리의
+        "오늘 KST 일자 → +24h" 명시 계산 패턴으로 일괄 정정. 현재 createPersonalExpense 도 KST
+        22:00 시점에 "내일" 일자 입력이 통과될 수 있는 동일 결함을 보유. Dev File List 가 본
+        스토리 범위 외로 명시 보류(Epic 2.x/5.x 후속). 8명 규모·근무시간대 사용 빈도를 감안하면
+        실제 발현 가능성은 낮으나, 같은 패턴 두 곳 존재가 회귀 비용을 키우므로 다음 Epic 2 UX
+        잔손질에 묶기 권장.
+      refs:
+        - "app/(employee)/expenses/personal/actions.ts#L109"
+    - action: >
+        kstYmd / formatKrw / formatKstYmd 헬퍼가 신규 3 파일(refund/page.tsx · RefundForm.tsx ·
+        actions.ts 내부)에 중복 정의. Story 2.5 종료 시점에도 같은 권고 누적 — lib/utils/format.ts
+        신설로 통합 권장(Epic 2 UX 잔손질 백로그 후보, 이미 회피되어 있어 차단 사유 아님).
+      refs:
+        - "app/(employee)/expenses/personal/[expenseId]/refund/page.tsx#L12-L23"
+        - "components/expenses/RefundForm.tsx#L25-L32"
+        - "app/(employee)/expenses/personal/actions.ts#L335-L342"
+    - action: >
+        ALLOWED_MIME 상수가 RefundForm.tsx L16~L22 에 PersonalExpenseForm 과 별도로 정의 —
+        클라이언트 안전한 export 가 lib/files.ts 에 없어 'use client' 컴포넌트가 직접 정의해야
+        하는 구조적 제약. lib/files-client.ts 또는 lib/domain/upload-rules.ts 분리로 단일 진실
+        확보 권장(통합 테스트 인프라 도입 시점에 자연 진입).
+      refs:
+        - "components/expenses/RefundForm.tsx#L16-L23"
+        - "lib/files.ts#L11-L20"
+    - action: >
+        미래 환불 일자 차단의 시간대 경계(KST 23:59:59 → 자정 전환 직후) 회귀 락. 현재 시간
+        의존 코드라 Date.now() mock 비용 대비 가치 낮다는 결정으로 시나리오 8 (수동) 로 보완.
+        @vitest/fake-timers 도입 시 KST 자정 1분 전·후·정시 3 케이스로 락 권장(회귀 보호 +
+        문서화 효과).
+      refs:
+        - "app/(employee)/expenses/personal/actions.ts#L335-L348"

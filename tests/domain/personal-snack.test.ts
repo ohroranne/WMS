@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   MONTHLY_GRANT_KRW,
   computePersonalBalance,
+  computeRefundableAmount,
   exceedsBalance,
   type LedgerEntry,
 } from "@/lib/domain/personal-snack";
@@ -83,5 +84,80 @@ describe("exceedsBalance — 초과 시 true, 같거나 작으면 false (전액 
 
   it("미만은 통과(false)", () => {
     expect(exceedsBalance(15_000, 1_000)).toBe(false);
+  });
+});
+
+// ─── Story 2.6: 환불 금액 검증 & REFUND 잔액 복원 정합성 ─────────────────
+describe("computeRefundableAmount — 환불 금액 정수·범위 검증 (Story 2.6 AC1·AC5)", () => {
+  it("(a) 전액 환불 — { originalAmount:5000, refundAmount:5000 } → ok", () => {
+    expect(computeRefundableAmount({ originalAmount: 5_000, refundAmount: 5_000 })).toEqual({
+      ok: true,
+    });
+  });
+
+  it("(b) 부분 환불 — { originalAmount:5000, refundAmount:3000 } → ok", () => {
+    expect(computeRefundableAmount({ originalAmount: 5_000, refundAmount: 3_000 })).toEqual({
+      ok: true,
+    });
+  });
+
+  it("(c) 최소 1원 환불 — { originalAmount:5000, refundAmount:1 } → ok", () => {
+    expect(computeRefundableAmount({ originalAmount: 5_000, refundAmount: 1 })).toEqual({
+      ok: true,
+    });
+  });
+
+  it("(d) 0원 거부 — { originalAmount:5000, refundAmount:0 } → 1원 이상 메시지", () => {
+    expect(computeRefundableAmount({ originalAmount: 5_000, refundAmount: 0 })).toEqual({
+      ok: false,
+      reason: "환불 금액은 1원 이상이어야 합니다.",
+    });
+  });
+
+  it("(e) 음수 거부 — { originalAmount:5000, refundAmount:-100 } → 1원 이상 메시지", () => {
+    expect(computeRefundableAmount({ originalAmount: 5_000, refundAmount: -100 })).toEqual({
+      ok: false,
+      reason: "환불 금액은 1원 이상이어야 합니다.",
+    });
+  });
+
+  it("(f) 초과 거부 — { originalAmount:5000, refundAmount:5001 } → 초과 메시지", () => {
+    expect(computeRefundableAmount({ originalAmount: 5_000, refundAmount: 5_001 })).toEqual({
+      ok: false,
+      reason: "환불 금액은 원 결제 금액을 초과할 수 없습니다.",
+    });
+  });
+
+  it("(g) 소수 거부 — { originalAmount:5000, refundAmount:1234.5 } → 정수 메시지", () => {
+    expect(computeRefundableAmount({ originalAmount: 5_000, refundAmount: 1_234.5 })).toEqual({
+      ok: false,
+      reason: "환불 금액은 정수(원)만 입력하세요.",
+    });
+  });
+
+  it("(h) 오염 입력 — { originalAmount:0, refundAmount:0 } → RangeError", () => {
+    expect(() =>
+      computeRefundableAmount({ originalAmount: 0, refundAmount: 0 }),
+    ).toThrow(RangeError);
+  });
+});
+
+describe("computePersonalBalance — REFUND 회귀 (Story 2.6 AC2 잔액 복원 정합성)", () => {
+  it("(i) GRANT+20000 / SPEND-5000 / REFUND+3000 → balance=18000 (부분 환불 복원)", () => {
+    const entries: LedgerEntry[] = [
+      { type: "GRANT", amount: 20_000 },
+      { type: "SPEND", amount: -5_000 },
+      { type: "REFUND", amount: 3_000 },
+    ];
+    expect(computePersonalBalance(entries).balanceKrw).toBe(18_000);
+  });
+
+  it("(j) GRANT+20000 / SPEND-5000 / REFUND+5000 → balance=20000 (전액 환불 시 지급 시점 복원)", () => {
+    const entries: LedgerEntry[] = [
+      { type: "GRANT", amount: 20_000 },
+      { type: "SPEND", amount: -5_000 },
+      { type: "REFUND", amount: 5_000 },
+    ];
+    expect(computePersonalBalance(entries).balanceKrw).toBe(20_000);
   });
 });

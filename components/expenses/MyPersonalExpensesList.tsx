@@ -1,6 +1,7 @@
 // 내 개인 간식비 사용 내역 풀 목록 카드 (Story 2.2 AC3).
 // 서버 컴포넌트. 등록 페이지 하단의 RecentPersonalExpenses 와 분리(분리 사유: 스토리 Task 5 노트).
 
+import Link from "next/link";
 import type { ExpenseStatus } from "@prisma/client";
 
 type ListItem = {
@@ -88,6 +89,16 @@ export function MyPersonalExpensesList({ items }: { items: ListItem[] }) {
               </p>
               {item.memo && (
                 <p className="mt-1 text-xs text-gray-600">{item.memo}</p>
+              )}
+              {item.status === "ACTIVE" && (
+                <div className="mt-1.5 text-right">
+                  <Link
+                    href={`/expenses/personal/${item.id}/refund`}
+                    className="text-xs text-brand-blue hover:underline"
+                  >
+                    환불 등록
+                  </Link>
+                </div>
               )}
             </div>
           </li>
