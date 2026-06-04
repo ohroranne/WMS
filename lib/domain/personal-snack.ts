@@ -96,3 +96,72 @@ export function rolloverPersonalSnack(input: { previousBalance: number }): {
   const newBalance = projected - expired;
   return { carryover, grant, expired, newBalance };
 }
+
+// ─── Story 2.5: 개인 대시보드 — 소멸 예정액 · 카운트다운 ──────────────
+// 규정 3.2조 — 다음 1일 GRANT(+20,000) 추가 시 누적 한도(40,000) 초과분이 소멸.
+// 입사월 사용자는 누적 한도 적용 대상이 아니므로(7.1조 / 2.3 AC2) 0 으로 처리.
+//
+// 공식:
+//   isHireMonth === true  → 0 (입사월은 누적 한도 미적용)
+//   isHireMonth === false → max(0, balanceKrw − MONTHLY_GRANT_KRW)
+//                          = max(0, balanceKrw + 20000 − PERSONAL_CAP_KRW)
+//                          = "다음 1일 자동 처리 시 한도 초과로 소멸할 금액"
+export function computeExpiringSoon(input: {
+  balanceKrw: number;
+  isHireMonth: boolean;
+}): number {
+  const { balanceKrw, isHireMonth } = input;
+  if (!Number.isInteger(balanceKrw)) {
+    throw new RangeError("balanceKrw 는 정수여야 합니다.");
+  }
+  if (isHireMonth) return 0;
+  const safeBalance = Math.max(0, balanceKrw);
+  return Math.max(0, safeBalance - MONTHLY_GRANT_KRW);
+}
+
+// 다음달 1일 00:00 KST 까지 남은 "일수"(반올림). 같은 KST 일자 안에서는 동일 값.
+// 6/30 23:59 KST → 1일 남음. 6/2 00:00 KST → 29일 남음(6월=30일). 7/1 00:00 KST → 31일 남음.
+//
+// 정의상 daysLeft 는 항상 1 이상 — 1일 KST 진입 시점에서는 그 다음달까지의 daysInMonth(28~31) 반환.
+export function daysUntilNextRollover(now: Date): number {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    throw new RangeError("now 는 유효한 Date 여야 합니다.");
+  }
+  const ymd = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now); // "2026-06-12"
+  const [yStr, mStr] = ymd.split("-");
+  const year = Number.parseInt(yStr, 10);
+  const month = Number.parseInt(mStr, 10); // 1~12
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonth = month === 12 ? 1 : month + 1;
+  const nextFirstIso = `${nextYear}-${String(nextMonth).padStart(2, "0")}-01T00:00:00+09:00`;
+  const nextFirstMs = new Date(nextFirstIso).getTime();
+  const todayKstIso = `${ymd}T00:00:00+09:00`;
+  const todayKstMs = new Date(todayKstIso).getTime();
+  const diffMs = nextFirstMs - todayKstMs;
+  return Math.max(0, Math.round(diffMs / 86_400_000));
+}
+
+// 다음 1일 자동 처리 대상 yearMonth (KST 기준). RolloverCountdownCard 가 표시하는
+// "다음 처리 예정일(YYYY-MM-01)" 의 단일 진실 — 페이지 컴포넌트에 KST 분해 로직을
+// 인라인으로 작성하지 않게 하기 위한 헬퍼.
+export function nextRolloverYearMonthKst(now: Date): string {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    throw new RangeError("now 는 유효한 Date 여야 합니다.");
+  }
+  const ym = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+  }).format(now); // "2026-06"
+  const [yStr, mStr] = ym.split("-");
+  const year = Number.parseInt(yStr, 10);
+  const month = Number.parseInt(mStr, 10); // 1~12
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonth = month === 12 ? 1 : month + 1;
+  return `${nextYear}-${String(nextMonth).padStart(2, "0")}`;
+}

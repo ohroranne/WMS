@@ -1,0 +1,99 @@
+schema: 1
+story: "2.5"
+story_title: "개인 대시보드 (잔액·게이지·소멸 예정액)"
+gate: PASS
+status_reason: >
+  자동 검증 4종(lint 0 · tsc 0 · vitest 106/106 · next build 13 routes) 모두 통과 + 끝단
+  시나리오 1~10 사용자 직접 실측 통과 + 회귀 0건(수정 2 파일 178 insertions / 11 deletions,
+  Story 2.1~2.4 산출물 디렉터리 변경 0). AC 11건 전부 자동 테스트(15 신규) 또는 끝단 시나리오로
+  커버. 보안·성능·신뢰성·유지보수성 모두 PASS. 식별된 3건의 향후 권장 사항은 모두 future
+  recommendation(차단 사유 아님).
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-04T12:00:00+09:00"
+expires: "2026-06-18T12:00:00+09:00"
+
+quality_score: 100
+# 100 - (20 × 0 FAIL) - (10 × 0 CONCERNS) = 100
+
+evidence:
+  tests_reviewed: 106
+  # 106 vitest 단위 (computeExpiringSoon 8 + daysUntilNextRollover 4 + nextRolloverYearMonthKst 3
+  # + 2.4 종료 시점 91 기존). 통합·컴포넌트 테스트는 본 스토리에서 인프라 미도입 사유로
+  # 끝단 시나리오 10건으로 검증(Story 2.3·2.4 답습).
+  risks_identified: 3
+  trace:
+    ac_covered:
+      - 1 # 잔액 + 게이지(40,000 한도): BalanceGaugeCard 코드 리뷰(pct 0~100 clamp + isAtCap 분기) + 시나리오 1 실측(5,000원·게이지 12.5%·bg-brand-cyan) + 시나리오 5 실측(30k→75%·bg-brand-cyan, 50k→100%·bg-brand-blue)
+      - 2 # 소멸 예정액 공식(규정 3.2조): computeExpiringSoon 8 케이스(입사월·0·20k·20,001·25k·40k·음수·소수점) + 시나리오 5 실측(30k→10k 빨강, 50k→30k 빨강) + 시나리오 3 실측(testuser 입사월 카드 회색 안내)
+      - 3 # 카운트다운(KST 자정 기준 일수): daysUntilNextRollover 4 케이스(월중·말일·1일정시·연경계) + nextRolloverYearMonthKst 3 케이스(월중·연경계·1일) + 시나리오 4 실측(27일 남음·2026-07-01)
+      - 4 # 최근 사용 내역 5건: 재사용 컴포넌트 RecentPersonalExpenses(Story 2.1 산출물 회귀 0) + 시나리오 1 실측(payerId·category 필터 동작) + 시나리오 10 실측(빈 상태 메시지)
+      - 5 # 모바일 카드형 한 화면: 시나리오 6 실측(360px Galaxy S22 모드 가로 스크롤 없음 · 헤더·잔액카드·등록버튼·소멸예정·카운트다운·최근 1건 첫 화면 안)
+      - 6 # 회귀 금지(1.x·2.1·2.2·2.3·2.4 산출물): vitest 91/91 유지 + git diff HEAD 의 코드 변경 파일이 명세 6개 그대로(2 수정 + 4 신규) + 시나리오 9 baseline 5종 실측(등록 폼·풀 목록·admin 자동 처리 카드·/api/health·dev 콘솔)
+      - 7 # 계산은 도메인 함수: 페이지 코드 리뷰 통과(toYearMonthKst·getHireMonthInfoKst·computeExpiringSoon·daysUntilNextRollover·nextRolloverYearMonthKst 호출만, KST 분해·일수·yearMonth 인라인 0건)
+      - 8 # 권한 진입부 가드(Story 1.3 회귀): app/(employee)/dashboard/page.tsx L22~L25 의 requireUser + ADMIN redirect 보존 + 시나리오 7 실측(admin → /admin redirect)
+      - 9 # 정수 KRW · KST 시각: computeExpiringSoon · daysUntilNextRollover · nextRolloverYearMonthKst 모두 Number.isInteger / Invalid Date RangeError 가드 + 단위 테스트 케이스 락
+      - 10 # 모바일 폭 회귀(max-w-md): 시나리오 6 실측 + 페이지 코드 리뷰(main 의 max-w-md sm:max-w-2xl + 카드 p-4 + 큰 숫자 text-3xl sm:text-4xl 가로 스크롤 안전)
+      - 11 # 서버 컴포넌트 우선: 신규 3 컴포넌트 + 페이지 모두 'use client' 없음 코드 리뷰 통과 + 빌드 출력의 `/dashboard` 가 ƒ (Dynamic) 서버 라우트 + Tasks/Subtasks 사용자 입력 0
+    ac_gaps: []
+  # 모든 AC 가 자동 검증 또는 끝단 시나리오 실측으로 커버됨. UI 영역(AC1·4·5·10) 컴포넌트
+  # 단위 테스트 미도입은 Story 2.3·2.4 와 같은 결정 답습이며 사용자 시나리오 10건으로 보완.
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: >
+      app/(employee)/dashboard/page.tsx 첫 줄 requireUser() 호출 + ADMIN role 즉시 redirect("/admin")
+      유지(Story 1.3 가드) + DB 조회는 prisma.user.findUnique({ where: { id: user.id } }) 로 본인 행만
+      조회 → 권한 우회 가능성 0. dbUser 가 null 인 엣지(토큰 잔존 + DB 행 삭제)는 redirect("/login")
+      가드. 모든 텍스트는 정적/서버 렌더(XSS 표면 없음). Prisma 사용 SQL injection 차단.
+  performance:
+    status: PASS
+    notes: >
+      /dashboard 진입 시 DB 쿼리 3건(user.findUnique 단건 + personalLedger.findMany 단월 8행 미만
+      + expense.findMany take:5). 8명 규모에서 100ms 미만 예상. computeExpiringSoon·
+      daysUntilNextRollover 는 O(1) 순수 함수. 게이지는 inline style width 만 사용(서버 렌더 시
+      한 번 결정, 클라이언트 리렌더 0). next build 의 /dashboard 라우트 174 B + First Load JS
+      109 kB — 2.4 종료 시점과 동등.
+  reliability:
+    status: PASS
+    notes: >
+      도메인 함수 3종 모두 RangeError 가드(balanceKrw 정수·now 유효 Date) + 단위 테스트 15
+      케이스로 락. KST 자정 기준 round-trip 안전(Story 2.3·2.4 의 KST 분해 패턴 답습, 부동소수점
+      안전 — Math.round 가 정수 차이만 처리). 입사월 분기 단일 진실(computeExpiringSoon 내부
+      캡슐화) — 호출 측 깜빡 누락 방지. dbUser null 가드 + balanceKrw 음수 가드 + 한도 초과
+      가드 모두 코드에 명시. 카운트다운 daysLeft 는 정의상 항상 1 이상(1일 진입 시 새 다음달까지
+      daysInMonth 반환) — 단위 테스트 케이스 락(7/1 00:00 → 31일).
+  maintainability:
+    status: PASS
+    notes: >
+      도메인 함수 3개 모두 순수(DB·Date·Prisma 미의존)로 100% 결정론적. 페이지 컴포넌트 안에
+      KST 분해·일수·yearMonth 인라인 0건(AC7 준수) — 모든 계산이 도메인 함수 호출만으로 처리.
+      neue 책임 분리 명확(도메인=계산·서버 컴포넌트=props 받음·페이지=조회+조립). 신규 폴더
+      components/dashboard/ 가 architecture/frontend-architecture.md L19~L22 정의 위치와 일치.
+      lib/domain/personal-snack.ts 가 7 함수 + 2 타입으로 누적되나 모두 같은 도메인(개인 간식비
+      규정 3.2조) 응집. 한국어 주석은 비자명 결정(입사월 분기 사유·KST 자정 기준·음수 가드)에만
+      배치. formatKrw 헬퍼가 BalanceGaugeCard/ExpiringSoonCard 두 파일에 중복(2 LoC × 2)
+      — 사소, future recommendation 으로 분류.
+
+top_issues: []
+# 차단 issue 없음. 식별된 3건은 모두 future recommendation 으로 분류.
+
+waiver:
+  active: false
+
+recommendations:
+  immediate: []
+  # 즉시 조치 필요 항목 없음.
+  future:
+    - action: "formatKrw 헬퍼 중복 제거 — lib/utils/format.ts 신설 후 BalanceGaugeCard·ExpiringSoonCard·PersonalBalanceCard·MyPersonalExpensesList 등 공통 사용처 통합. Epic 2 UX 잔손질 백로그에 합치기 후보(2 LoC × 2 사소이나 카드 추가 시 누적 회피)"
+      refs:
+        - "components/dashboard/BalanceGaugeCard.tsx#L6-L8"
+        - "components/dashboard/ExpiringSoonCard.tsx#L4-L6"
+    - action: "신규 서버 컴포넌트 3종 단위 테스트(@testing-library/react) 승격 — BalanceGaugeCard 의 pct clamp 4 분기·isAtCap 색 전환, ExpiringSoonCard 의 3 분기(입사월/0/양수), RolloverCountdownCard 의 daysLeft 표시. 통합/컴포넌트 테스트 인프라 도입 시점(Epic 3 또는 Epic 4)에 자연 진입 — 현재는 끝단 시나리오 1·3·4·5·10 으로 보완"
+      refs:
+        - "components/dashboard/BalanceGaugeCard.tsx"
+        - "components/dashboard/ExpiringSoonCard.tsx"
+        - "components/dashboard/RolloverCountdownCard.tsx"
+    - action: "잔액 변화 시 게이지 막대 점진 애니메이션(transition-width 0.3s) — 현재는 즉시 렌더(AC1 의 '깜박임·애니메이션 없이 즉시 렌더' 명세 준수)이나 사용자 시각 피드백 향상 여지. Story 2.6(환불) 도입 시점에 잔액 변동 시각화 검토 — Epic 2 UX 잔손질 백로그 후보"
+      refs:
+        - "components/dashboard/BalanceGaugeCard.tsx#L47-L50"
