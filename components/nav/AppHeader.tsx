@@ -31,23 +31,23 @@ export function AppHeader({ name, role }: { name: string; role: Role }) {
         </div>
       </div>
 
-      <nav className="flex gap-1 border-t border-white/10 px-3 py-2 text-sm">
+      <nav className="flex flex-wrap gap-1 border-t border-white/10 px-3 py-2 text-sm">
         {isAdmin ? (
           <>
             <Link
               href="/admin"
-              className="rounded px-3 py-1.5 hover:bg-white/10"
+              className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
             >
               관리자 홈
             </Link>
             <Link
               href="/admin/employees"
-              className="rounded px-3 py-1.5 hover:bg-white/10"
+              className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
             >
               직원 관리
             </Link>
             <span
-              className="cursor-not-allowed rounded px-3 py-1.5 text-white/40"
+              className="cursor-not-allowed whitespace-nowrap rounded px-3 py-1.5 text-white/40"
               title="이후 단계에서 추가됩니다"
             >
               월말 정산 (준비 중)
@@ -57,21 +57,27 @@ export function AppHeader({ name, role }: { name: string; role: Role }) {
           <>
             <Link
               href="/dashboard"
-              className="rounded px-3 py-1.5 hover:bg-white/10"
+              className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
             >
               내 대시보드
             </Link>
             <Link
               href="/expenses/personal"
-              className="rounded px-3 py-1.5 hover:bg-white/10"
+              className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
             >
               사용 내역
             </Link>
             <Link
               href="/expenses/personal/new"
-              className="rounded px-3 py-1.5 hover:bg-white/10"
+              className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
             >
               등록하기
+            </Link>
+            <Link
+              href="/common-budget"
+              className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
+            >
+              공동 예산
             </Link>
           </>
         )}

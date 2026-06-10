@@ -1,0 +1,58 @@
+schema: 1
+story: "3.1"
+story_title: "공동 예산 자동 산정 & 공유 조회"
+gate: CONCERNS
+status_reason: "REL-001(월 경계 이중 new Date) 코드 수정으로 해소돼 신뢰성 CONCERNS→PASS. REG-001(AppHeader 시각 변경)은 스토리에 사후 기록돼 수용. 남은 단 하나는 동시성 핵심 경로(advisory lock GRANT 멱등·통합 조회)의 자동 테스트 부재(TEST-001, medium)로 — 이는 Story 2.4~2.6 과 동일한 프로젝트 공통 백로그 갭이라 CONCERNS 를 유지. 블로킹 아님 — 오너 수용 시 Done 가능."
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-08T18:00:09+09:00"
+
+top_issues:
+  - id: "TEST-001"
+    severity: medium
+    finding: "advisory lock 기반 멱등 GRANT(ensureCurrentMonthCommonGrant)·통합 조회(getCommonBudgetSummary)에 자동 테스트가 전무. race 차단·invariant throw·headcount 박제 등 가장 위험한 경로가 수동 시나리오(Task 8 의 1·2·4·7)에만 의존. 본 스토리 단독 결함이 아니라 통합 테스트 인프라(테스트 DB) 미도입이라는 프로젝트 공통 갭(Story 2.4·2.5·2.6 동일)."
+    suggested_owner: dev
+    refs: ["lib/services/common-budget-service.ts"]
+    suggested_fix: "통합 테스트 인프라(테스트 DB) 도입 후 멱등성·race·invariant 케이스 자동화. 프로젝트 공통 백로그로 추적(이미 메모리 등재). 본 스토리 단독으로 인프라 신설은 범위 과대 — 백로그 유지가 합리적."
+
+waiver: { active: false }
+
+quality_score: 90
+expires: "2026-06-22T18:00:09+09:00"
+
+evidence:
+  tests_reviewed: 124
+  risks_identified: 1
+  trace:
+    ac_covered: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    ac_gaps: []
+  notes: "재검토(2026-06-08): 자동검증 직접 재현 — npm run lint 0 경고 / npx tsc --noEmit 0 에러 / npm test --run 13 files 124 passed. git diff 회귀 범위 확인 — 변경 파일이 전부 AC5 허용 목록(schema.prisma 끝 추가·middleware matcher 1줄·AppHeader·frontend-architecture) 내이며 금지 파일(rollover-service·personal-snack·prorate·rollover-target·(employee)/layout·dashboard/expenses) 무변경. REL-001 수정은 common-budget-service.ts:109~113 에서 `const at = now ?? new Date()` 1회 고정 후 ensure·toYearMonthKst 양쪽 전달로 직접 확인."
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: "미들웨어 matcher(/common-budget) + (shared)/layout requireUser() + page requireUser() 3중 방어. (employee) admin 가드 회귀 없음(별도 (shared) 그룹 분리). CommonBudgetLedger 스키마에 userId 없음(개인 귀속 차단)."
+  performance:
+    status: PASS
+    notes: "조회는 @@index([category, yearMonth]) 활용. 페이지당 카테고리 2종 × (ensure + findMany + findFirst) — 사내 소규모 인원 기준 부담 없음."
+  reliability:
+    status: PASS
+    notes: "REL-001 해소 — getCommonBudgetSummary 진입부에서 기준 시각을 1회 고정(`const at = now ?? new Date()`)해 월 경계 이중 new Date() 레이스(드문 500) 제거. advisory lock 더블체크 락 패턴 정확. write-on-read INSERT 는 멱등·락으로 안전(prefetch 조기 GRANT 무해)."
+  maintainability:
+    status: PASS
+    notes: "도메인/서비스/UI 레이어 분리 명확. 계산은 도메인 함수로 격리, 잔액은 ledger 합 패턴 답습. invariant·race 보호 의도 주석 충분. TODO(Epic 5)·TODO(Story 3.4) 자리 정확."
+
+recommendations:
+  immediate: []
+  future:
+    - action: "통합 테스트 인프라(테스트 DB) 도입 후 advisory lock 멱등성·race·invariant 자동화(TEST-001) — 프로젝트 공통 백로그"
+      refs: ["lib/services/common-budget-service.ts"]
+
+history:
+  - at: "2026-06-04T17:25:54+09:00"
+    gate: CONCERNS
+    quality_score: 80
+    note: "최초 리뷰 — REL-001(low·월 경계 이중 new Date)·TEST-001(medium·서비스 자동 테스트 부재)·REG-001(low·AppHeader 시각 변경) 3건. 신뢰성 CONCERNS."
+  - at: "2026-06-08T18:00:09+09:00"
+    gate: CONCERNS
+    quality_score: 90
+    note: "재검토 — REL-001 코드 수정 해소(신뢰성 PASS)·REG-001 스토리 사후 기록 수용. TEST-001(백로그) 만 잔존."

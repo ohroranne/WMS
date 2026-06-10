@@ -5,11 +5,13 @@
 ```text
 app/
   (auth)/login/                 # 로그인
+  (shared)/
+    common-budget/              # 공동 예산(직원·관리자 모두 접근 — 공유 조회)
+    expenses/team-dinner/       # 회식비 등록·공유 조회(직원·관리자 공유, Story 3.2)
   (employee)/
     dashboard/                  # 개인 대시보드(잔액·게이지·소멸예정)
     expenses/new/               # 사용 내역 등록(카테고리별 동적 폼)
     expenses/                   # 내 내역
-    common-budget/              # 공동 예산(전 직원 공유)
     purchases/                  # 온라인 구매 신청
   (admin)/
     settlement/                 # 월말 정산 대시보드
@@ -20,6 +22,8 @@ components/
   ui/                           # shadcn/ui 기반 공통 컴포넌트
   dashboard/ expense-form/ ...  # 도메인 컴포넌트
 ```
+
+> **라우트 그룹 가드 규칙(Story 3.1 결정):** `(employee)/layout.tsx` 는 admin 을 `/admin` 으로 강제 리다이렉트한다. 직원·관리자 공유 화면은 `(employee)` 가 아니라 **`(shared)/` 그룹**에 둔다. `(shared)/layout.tsx` 는 `requireUser()` 만 수행하고 역할 분기를 두지 않는다.
 
 ## Component Template (예시)
 

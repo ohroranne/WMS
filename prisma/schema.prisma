@@ -39,6 +39,9 @@ model User {
   // Story 2.1: 사용 내역(결제자) · 개인 잔액 거래내역 역참조
   expenses       Expense[]        @relation("payer")
   personalLedger PersonalLedger[]
+
+  // Story 3.2: 회식 참석자로 연결된 명단 역참조(가상 필드 — DB 컬럼 아님)
+  attendedDinners ExpenseAttendee[]
 }
 
 // ─── Story 2.1: 사용 내역 / 첨부 / 개인 잔액 거래내역 ────────────────
@@ -88,6 +91,7 @@ model Expense {
   yearMonth   String // "2026-06" — 정산·마감 기준
   createdAt   DateTime      @default(now())
   attachments Attachment[]
+  attendees   ExpenseAttendee[] // Story 3.2: 회식 참석자 명단(가상 필드 — DB 컬럼 아님)
 
   @@index([yearMonth, category])
   @@index([payerId, category])
@@ -151,4 +155,53 @@ model CronJobLog {
   finishedAt      DateTime?
 
   @@index([jobType, targetYearMonth])
+}
+
+// ─── Story 3.1: 회식비·공용 복지비 공동 예산 거래내역 ───────────────
+// 잔액 = CommonBudgetLedger 행의 amount 합 (개인 패턴 답습 — PersonalLedger 와 동일).
+// userId 컬럼 없음: 회사 단위 공동 예산이므로 개인 귀속 금지(AC4).
+// headcountAtGrant: GRANT 행에는 반드시 채움(서비스 invariant). SPEND/CARRYOVER 등은 null.
+//   nullable 인 이유: 동일 컬럼을 모든 type 행이 공유하기 위함. GRANT 행 생성 경로
+//   (ensureCurrentMonthCommonGrant)에서 항상 값을 채우고, 조회 측에서 GRANT 행의
+//   headcountAtGrant 가 null 이면 의도하지 않은 상태이므로 RangeError 로 throw.
+// relatedExpenseId: Story 3.2·3.3 의 SPEND/REFUND 행에 원 결제 id soft pointer(FK 없음 — PersonalLedger 패턴 답습).
+// race 보호: GRANT 행의 멱등성은 PostgreSQL advisory lock 으로 보장(서비스 레이어).
+//   partial unique index 는 Prisma 가 native 지원 안 하므로 적용 안 함(advisory lock 으로 대체).
+
+enum BudgetLedgerType {
+  GRANT
+  CARRYOVER
+  EXPIRE
+  SPEND
+  REFUND
+}
+
+model CommonBudgetLedger {
+  id               String           @id @default(cuid())
+  category         Category // TEAM_DINNER | COMMON_WELFARE 만 사용(PERSONAL_SNACK 은 PersonalLedger 가 담당)
+  yearMonth        String // "2026-06"
+  type             BudgetLedgerType
+  amount           Int // 정수 KRW (부호 있음 — SPEND/EXPIRE 는 음수, GRANT/CARRYOVER/REFUND 는 양수)
+  headcountAtGrant Int? // GRANT 행에만 채움(서비스 invariant). SPEND/CARRYOVER 등은 null
+  relatedExpenseId String?
+  memo             String?
+  createdAt        DateTime         @default(now())
+
+  @@index([category, yearMonth])
+}
+
+// ─── Story 3.2: 회식 참석자 명단 (규정 4.4조 필수 증빙) ──────────────
+// 회식비 Expense 1건에 참석자 N명. userId 있으면 재직 직원(이름 스냅샷도 보관),
+// userId null 이면 외부 참석자(직원 아닌 동석자) — name 만 보관.
+// name 은 등록 시점 이름 스냅샷(직원이 나중에 개명·퇴사해도 명단 증빙 보존).
+model ExpenseAttendee {
+  id        String   @id @default(cuid())
+  expenseId String
+  expense   Expense  @relation(fields: [expenseId], references: [id])
+  userId    String? // 재직 직원이면 연결, 외부 참석자면 null
+  user      User?    @relation(fields: [userId], references: [id])
+  name      String // 등록 시점 이름 스냅샷(직원/외부 공통)
+  createdAt DateTime @default(now())
+
+  @@index([expenseId])
 }

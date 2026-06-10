@@ -22,5 +22,7 @@ export const config = {
     // Story 1.4: 최초 로그인 강제 변경 화면도 보호 + 강제 리다이렉트 콜백의
     // 예외 경로로 다뤄야 하므로 matcher 에 포함시킨다.
     "/change-password",
+    // Story 3.1: 공동 예산 (직원·관리자 공유). 비로그인은 미들웨어가 /login 으로 보냄.
+    "/common-budget",
   ],
 };
