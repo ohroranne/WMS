@@ -1,29 +1,21 @@
 schema: 1
 story: "3.2"
 story_title: "회식비 사용 등록 (참석자 명단)"
-gate: CONCERNS
-status_reason: "재검토(QA Fix 후속) — MNT-001(클라이언트 초과 판정 이중화) 코드 수정으로 해소: 폼이 exceedsCommonBudget 도메인 함수를 호출해 서버 액션과 판정 출처 단일화(maintainability CONCERNS→PASS). 자동검증 재현(lint 0·tsc 0·테스트 127 passed). 남은 단 하나는 가장 위험한 경로(4-테이블 트랜잭션·영수증 권한 분기·참석자 ACTIVE 검증·예산 초과 경고)의 자동 테스트 부재(TEST-001, medium)로 — Story 2.4~3.1 과 동일한 프로젝트 공통 백로그 갭이라 CONCERNS 유지. 블로킹 아님 — 오너 수용 시 Done 가능(Story 3.1 과 동일 판단)."
+gate: PASS
+status_reason: "3차 재검토 — Story 3.2.1(통합 테스트 인프라) Done 으로 CONCERNS 의 유일 사유였던 TEST-001 해소. createTeamDinnerExpense 의 4-테이블 원자적 트랜잭션·SPEND 부호·참석자 ACTIVE 검증/거부·잔액 차감을 실 PostgreSQL 통합 테스트 2케이스로 자동화(tests/services/team-dinner-expense.integration.test.ts). 잔존 top_issue 0건, MNT-001 도 2차에서 해소. 재현: npm test 127 passed(무회귀)·npm run test:integration 3 passed·tsc 0·lint 0."
 reviewer: "Quinn (Test Architect)"
-updated: "2026-06-09T14:42:25+09:00"
+updated: "2026-06-10T14:45:00+09:00"
 
-top_issues:
-  - id: "TEST-001"
-    severity: medium
-    finding: "createTeamDinnerExpense 액션(Expense+Attachment+ExpenseAttendee[]+CommonBudgetLedger SPEND 4-테이블 트랜잭션·참석자 ACTIVE 검증·사진 검증·예산 초과 경고 분기)·getCommonBudgetBalanceKrw 서비스·/api/files/[id] 공유 카테고리 권한 분기 — 가장 위험한 경로가 모두 자동 테스트 없이 수동 시나리오(Task 9)에만 의존. 순수 도메인 함수 exceedsCommonBudget 만 단위 테스트(3 케이스) 보유. 본 스토리 단독 결함이 아니라 통합 테스트 인프라(테스트 DB) 미도입이라는 프로젝트 공통 갭(Story 2.4·2.5·2.6·3.1 동일)."
-    suggested_owner: dev
-    refs:
-      - "app/(shared)/expenses/team-dinner/actions.ts"
-      - "app/api/files/[id]/route.ts"
-    suggested_fix: "통합 테스트 인프라(테스트 DB) 도입 후 트랜잭션 원자성·참석자 합계≥1 경계·영수증 권한 분기(공유 허용·개인 한정 보존)·예산 초과 경고를 자동화. 본 스토리 단독 인프라 신설은 범위 과대 — 프로젝트 공통 백로그 유지가 합리적(이미 메모리 등재)."
+top_issues: []
 
 waiver: { active: false }
 
-quality_score: 90
-expires: "2026-06-23T14:42:25+09:00"
+quality_score: 100
+expires: "2026-06-24T14:45:00+09:00"
 
 evidence:
-  tests_reviewed: 127
-  risks_identified: 1
+  tests_reviewed: 130
+  risks_identified: 0
   trace:
     ac_covered: [1, 2, 3, 4, 5]
     ac_gaps: []
@@ -46,9 +38,8 @@ nfr_validation:
 recommendations:
   immediate: []
   future:
-    - action: "통합 테스트 인프라(테스트 DB) 도입 후 트랜잭션·참석자 검증·영수증 권한 분기·예산 초과 경고 자동화(TEST-001) — 프로젝트 공통 백로그"
+    - action: "/api/files/[id] 공유 카테고리 권한 분기는 현재 통합 테스트 미포함(트랜잭션 경로만 자동화) — 향후 API 라우트 통합 테스트로 200/403 양방향 자동화 검토(현재는 끝단 수동 검증으로 보완)"
       refs:
-        - "app/(shared)/expenses/team-dinner/actions.ts"
         - "app/api/files/[id]/route.ts"
 
 history:
@@ -60,3 +51,7 @@ history:
     gate: CONCERNS
     quality_score: 90
     note: "재검토(QA Fix 후속) — MNT-001 코드 수정 해소(maintainability CONCERNS→PASS, 폼이 exceedsCommonBudget 도메인 함수로 단일화). 자동검증 재현(lint 0·tsc 0·127 passed). TEST-001(백로그) 만 잔존 — CONCERNS 유지(비블로킹)."
+  - at: "2026-06-10T14:45:00+09:00"
+    gate: PASS
+    quality_score: 100
+    note: "3차 재검토 — Story 3.2.1 통합 인프라 Done 후 TEST-001 해소. createTeamDinnerExpense 4-테이블 트랜잭션·SPEND 부호·참석자 ACTIVE 검증/거부·잔액 차감을 통합 테스트 2케이스로 자동화. 잔존 이슈 0건. npm test 127 무회귀·test:integration 3 passed·tsc 0·lint 0."
