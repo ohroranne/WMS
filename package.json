@@ -8,7 +8,10 @@
     "start": "next start -p 3100",
     "lint": "next lint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose stop db"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

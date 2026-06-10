@@ -1,0 +1,40 @@
+schema: 1
+story: "3.2.1"
+story_title: "테스트용 PostgreSQL 통합 인프라 (개발/테스트 DB 분리)"
+gate: PASS
+status_reason: "6개 AC 전부 코드/실행으로 충족 — 단위 127 무회귀(DB 무의존), 통합 advisory lock 멱등성 1 passed(연속 2회 격리 확정), welfare_test 분리·lint 0·tsc 0 확인."
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-10T14:10:00+09:00"
+
+top_issues: [] # 블로킹 이슈 없음
+waiver: { active: false }
+
+quality_score: 100
+expires: "2026-06-24T14:10:00+09:00"
+
+evidence:
+  tests_reviewed: 128 # 단위 127 + 통합 1
+  risks_identified: 1 # TRUNCATE 테이블 수동 동기(저위험, 향후 개선)
+  trace:
+    ac_covered: [1, 2, 3, 4, 5, 6]
+    ac_gaps: []
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: ".env.test 는 비밀 아닌 로컬 고정 dev 자격증명이라 커밋 정당. 실 비밀 .env(gitignore)와 분리. git check-ignore 로 .env.test 미배제 확인."
+  performance:
+    status: PASS
+    notes: "단위 DB 무의존 유지(2.4s/127), 통합 ~3.5s. 운영 경로 영향 없음."
+  reliability:
+    status: PASS
+    notes: "멱등 globalSetup(CREATE DATABASE 42P04 무시)·migrate deploy(프롬프트 없음)·beforeEach TRUNCATE. 연속 2회 통과로 재실행 안전성·격리 입증."
+  maintainability:
+    status: PASS
+    notes: "reset-db TABLES 목록이 스키마와 수동 동기(현재 7모델↔7테이블 완전 일치, 주석 가드 존재). 향후 model 추가 시 누락 리스크는 future 권고로 남김."
+
+recommendations:
+  immediate: [] # 프로덕션 전 필수 수정 없음
+  future:
+    - action: "reset-db.ts 의 하드코딩 TABLES 를 information_schema 동적 조회(_prisma_migrations 제외)로 전환해 스키마 확장 시 수동 동기 누락 리스크 제거"
+      refs: ["tests/integration/setup/reset-db.ts"]

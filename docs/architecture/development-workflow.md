@@ -26,9 +26,14 @@ npm run dev
 # 전체(앱+DB)를 docker로
 docker compose up
 
-# 테스트 (계산 로직 우선)
-npm run test            # Vitest 전체
-npm run test:domain     # 핵심 계산 단위 테스트
+# 빠른 단위 테스트 (계산 로직 우선, DB 무의존)
+npm run test            # Vitest 도메인/단위 전체 (통합 *.integration.test.ts 는 제외)
+npm run test:watch      # 워치 모드
+
+# 통합(DB 의존) 테스트 — 실제 PostgreSQL 필요
+npm run db:up              # 테스트/개발용 DB 컨테이너 시작
+npm run test:integration   # welfare_test DB 에서 통합 테스트 (자동 생성·마이그레이션·격리)
+npm run db:down            # 끝나면 컨테이너 중지(데이터 보존)
 ```
 
 ## Environment Configuration
