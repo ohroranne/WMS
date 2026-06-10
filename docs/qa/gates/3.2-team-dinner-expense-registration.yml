@@ -1,0 +1,62 @@
+schema: 1
+story: "3.2"
+story_title: "회식비 사용 등록 (참석자 명단)"
+gate: CONCERNS
+status_reason: "재검토(QA Fix 후속) — MNT-001(클라이언트 초과 판정 이중화) 코드 수정으로 해소: 폼이 exceedsCommonBudget 도메인 함수를 호출해 서버 액션과 판정 출처 단일화(maintainability CONCERNS→PASS). 자동검증 재현(lint 0·tsc 0·테스트 127 passed). 남은 단 하나는 가장 위험한 경로(4-테이블 트랜잭션·영수증 권한 분기·참석자 ACTIVE 검증·예산 초과 경고)의 자동 테스트 부재(TEST-001, medium)로 — Story 2.4~3.1 과 동일한 프로젝트 공통 백로그 갭이라 CONCERNS 유지. 블로킹 아님 — 오너 수용 시 Done 가능(Story 3.1 과 동일 판단)."
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-09T14:42:25+09:00"
+
+top_issues:
+  - id: "TEST-001"
+    severity: medium
+    finding: "createTeamDinnerExpense 액션(Expense+Attachment+ExpenseAttendee[]+CommonBudgetLedger SPEND 4-테이블 트랜잭션·참석자 ACTIVE 검증·사진 검증·예산 초과 경고 분기)·getCommonBudgetBalanceKrw 서비스·/api/files/[id] 공유 카테고리 권한 분기 — 가장 위험한 경로가 모두 자동 테스트 없이 수동 시나리오(Task 9)에만 의존. 순수 도메인 함수 exceedsCommonBudget 만 단위 테스트(3 케이스) 보유. 본 스토리 단독 결함이 아니라 통합 테스트 인프라(테스트 DB) 미도입이라는 프로젝트 공통 갭(Story 2.4·2.5·2.6·3.1 동일)."
+    suggested_owner: dev
+    refs:
+      - "app/(shared)/expenses/team-dinner/actions.ts"
+      - "app/api/files/[id]/route.ts"
+    suggested_fix: "통합 테스트 인프라(테스트 DB) 도입 후 트랜잭션 원자성·참석자 합계≥1 경계·영수증 권한 분기(공유 허용·개인 한정 보존)·예산 초과 경고를 자동화. 본 스토리 단독 인프라 신설은 범위 과대 — 프로젝트 공통 백로그 유지가 합리적(이미 메모리 등재)."
+
+waiver: { active: false }
+
+quality_score: 90
+expires: "2026-06-23T14:42:25+09:00"
+
+evidence:
+  tests_reviewed: 127
+  risks_identified: 1
+  trace:
+    ac_covered: [1, 2, 3, 4, 5]
+    ac_gaps: []
+  notes: "재검토(2026-06-09 14:42): 자동검증 직접 재현 — npx next lint 0 경고 / npx tsc --noEmit 0 에러 / npx vitest run 13 files 127 passed. MNT-001 수정 직접 확인 — TeamDinnerExpenseForm.tsx:99 의 handleAmountChange 가 `exceedsCommonBudget(availableBudgetKrw, value)` 호출로 교체됨(인라인 `value > availableBudgetKrw` 제거). 도메인 함수는 DB·IO 의존 없는 순수 함수라 클라이언트 import 안전. 서버 액션(actions.ts)도 동일 함수 사용 — 판정 단일 출처 확인. 이전 리뷰의 끝단 런타임 검증(시나리오 1·4·5·6·7·8·10 영수증 권한 양방향) 결과는 QA Results 끝단 검증 로그에 보존."
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: "등록 페이지·목록 페이지·Server Action 모두 requireUser() 진입부 가드 + (shared)/layout + 미들웨어 matcher(/expenses/:path*) 3중 방어. 서버 경계 Zod 재검증·참석자 합계≥1·사진 MIME/용량 재검증. 영수증 서빙(/api/files/[id]) 은 TEAM_DINNER·COMMON_WELFARE 만 전 직원 허용하고 PERSONAL_SNACK 본인/관리자 가드 보존(FR13 의도 확장). 끝단 검증에서 공유 허용 200·개인 차단 403 양방향 확인. 직원 참석자는 ACTIVE 검증 후만 수용."
+  performance:
+    status: PASS
+    notes: "목록 take:200 + @@index([yearMonth, category])·@@index([payerId, category])·ExpenseAttendee @@index([expenseId]) 활용. 사진 디스크 저장을 트랜잭션 밖에서 먼저 수행해 DB 락 시간 단축. 사내 소규모 인원 기준 부담 없음."
+  reliability:
+    status: PASS
+    notes: "Expense+Attachment+ExpenseAttendee[]+SPEND 를 단일 prisma.$transaction 으로 묶어 부분 기록 방지. 트랜잭션 실패 시 디스크 고아 사진 best-effort unlink. 회식비는 규정 4.5조에 따라 초과 허용이므로 음수 잔액 throw 를 의도적으로 두지 않음(정합). 잔액은 ledger 합으로만 산출(잔액 컬럼 없음)."
+  maintainability:
+    status: PASS
+    notes: "MNT-001 해소 — 클라이언트 폼의 예산 초과 판정이 인라인 비교에서 exceedsCommonBudget 도메인 함수 호출로 단일 출처화돼 서버 액션과 판정 기준이 일치, 후속 변경 시 드리프트 위험 제거. 도메인/서비스/액션/UI 레이어 분리 명확, 주석·TODO(Epic 5) 자리 정확. 잔존 갭은 회귀 안전망이 단위 도메인 테스트에 한정된다는 점(TEST-001)뿐이며 이는 프로젝트 공통 인프라 갭."
+
+recommendations:
+  immediate: []
+  future:
+    - action: "통합 테스트 인프라(테스트 DB) 도입 후 트랜잭션·참석자 검증·영수증 권한 분기·예산 초과 경고 자동화(TEST-001) — 프로젝트 공통 백로그"
+      refs:
+        - "app/(shared)/expenses/team-dinner/actions.ts"
+        - "app/api/files/[id]/route.ts"
+
+history:
+  - at: "2026-06-09T13:55:03+09:00"
+    gate: CONCERNS
+    quality_score: 90
+    note: "최초 리뷰 — AC1~5 전부 구현·자동검증 재현 확인. TEST-001(medium·핵심 경로 자동 테스트 부재, 프로젝트 공통 백로그)·MNT-001(low·클라이언트 초과 판정 이중화) 2건. 블로킹 아님."
+  - at: "2026-06-09T14:42:25+09:00"
+    gate: CONCERNS
+    quality_score: 90
+    note: "재검토(QA Fix 후속) — MNT-001 코드 수정 해소(maintainability CONCERNS→PASS, 폼이 exceedsCommonBudget 도메인 함수로 단일화). 자동검증 재현(lint 0·tsc 0·127 passed). TEST-001(백로그) 만 잔존 — CONCERNS 유지(비블로킹)."

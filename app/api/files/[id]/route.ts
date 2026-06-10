@@ -8,7 +8,8 @@ import { getAbsolutePath } from "@/lib/files";
 // 정적 폴더 노출 금지(NFR4 유출 방지) — 세션·권한 검증 후 디스크에서 읽어 응답.
 // 권한 정책(FR13):
 //   - PERSONAL_SNACK : 본인(payerId === session.user.id) 또는 관리자(role === "ADMIN")
-//   - 그 외 카테고리도 동일 규칙으로 안전 차단 (본 스토리에서는 PERSONAL_SNACK 만 생성됨)
+//   - TEAM_DINNER / COMMON_WELFARE : 회사 공동 예산 → 로그인한 전 직원 공유 조회 허용
+//     (Story 3.2 AC5 — 회식비 목록 썸네일을 다른 직원도 봐야 함. 개인 간식비 가드는 보존.)
 export const dynamic = "force-dynamic";
 
 const PRIVATE_HEADERS = { "Cache-Control": "private, no-store" } as const;
@@ -40,7 +41,12 @@ export async function GET(
 
     const isOwner = attachment.expense.payerId === session.user.id;
     const isAdmin = session.user.role === "ADMIN";
-    if (!isOwner && !isAdmin) {
+    // 공유 카테고리(회식비·공용 복지비)는 로그인한 전 직원에게 허용(FR13, Story 3.2 AC5).
+    // 개인 간식비(PERSONAL_SNACK)는 기존 본인/관리자 한정 가드 유지.
+    const isSharedCategory =
+      attachment.expense.category === "TEAM_DINNER" ||
+      attachment.expense.category === "COMMON_WELFARE";
+    if (!isOwner && !isAdmin && !isSharedCategory) {
       return new NextResponse("권한이 없습니다.", {
         status: 403,
         headers: PRIVATE_HEADERS,
