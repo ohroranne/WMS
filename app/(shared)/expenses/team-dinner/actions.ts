@@ -186,7 +186,9 @@ export async function createTeamDinnerExpense(
   ];
 
   // 9) 예산 산정·초과 경고 — 도메인 함수로만 판정(인라인 비교 금지).
-  //    회식비는 초과해도 차단하지 않는다(경고만, 규정 4.5조 — 초과분은 대표 승인 별도 처리).
+  //    회식비는 현재 초과해도 차단하지 않는다(경고만). 단 2026-06-08 갱신 규정 4.5조가
+  //    "가용 예산 범위를 초과할 수 없다"로 차단을 명문화함 → 이월(Story 3.4) 후
+  //    차단(Story 3.5)으로 전환 예정. 옛 "대표 승인 별도 처리" 절차는 규정에서 삭제됨.
   //    인지: ensureCurrentMonthCommonGrant 의 둘째 인자에 결제일(parsedDate)을 넘기므로,
   //    과거 월로 소급 등록하면 그 과거 월 GRANT 를 현재 ACTIVE 인원 기준으로 생성한다
   //    — MVP 허용 엣지 케이스. 정밀 보정은 Story 3.4 이월·소멸 도착 시 재검토.
@@ -260,7 +262,7 @@ export async function createTeamDinnerExpense(
       message: over
         ? `회식비가 등록되었습니다. 다만 가용 예산(${balance.toLocaleString(
             "ko-KR",
-          )}원)을 초과해 대표 승인 별도 처리 대상입니다.`
+          )}원)을 초과해 등록되었습니다.`
         : "회식비가 등록되었습니다.",
       createdId: created.id,
     };

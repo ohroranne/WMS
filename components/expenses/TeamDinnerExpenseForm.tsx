@@ -100,7 +100,7 @@ export function TeamDinnerExpenseForm({
       setBudgetWarning(
         `가용 예산(${availableBudgetKrw.toLocaleString(
           "ko-KR",
-        )}원)을 초과합니다. 등록은 가능하며 대표 승인 별도 처리 대상입니다.`,
+        )}원)을 초과합니다. 등록은 가능합니다.`,
       );
     } else {
       setBudgetWarning(null);
