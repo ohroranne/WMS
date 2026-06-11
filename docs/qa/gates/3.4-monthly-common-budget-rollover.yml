@@ -1,0 +1,53 @@
+schema: 1
+story: "3.4"
+story_title: "회식비·공용비 매월 1일 이월·소멸 처리"
+gate: PASS
+status_reason: "AC1~12 전부 구현·추적되고, PO 게이트의 핵심 위험(SF-1 = ensure 선행 GRANT + 인원 변동 시 박제 headcount 기준 산정)이 코드(rollover-service processCommonRollover: grantRow.headcountAtGrant 고정·null 이면 throw)와 통합 테스트(케이스 4b)로 영구 락됨. ensure 와 cron 이 동일한 advisory lock 키(common-grant:category:yearMonth)·동일 yearMonth(KST) 를 써 GRANT 1행 불변식이 직렬화로 보장. 계산은 순수 도메인 함수 rolloverCommonBudget 단일 출처(회식비 인당 40,000 cap·공용비 무한누적). 자동검증 전부 직접 재현(lint 0·tsc 0·단위 137·통합 12·스키마/마이그레이션 0건). 회귀 금지 파일(개인 루프·등록 흐름·기존 export) 무변경, 커밋 파일이 File List 와 정확히 일치(범위 누수 0)."
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-11T17:10:00+09:00"
+
+top_issues: []
+
+waiver: { active: false }
+
+quality_score: 100
+expires: "2026-06-25T17:10:00+09:00"
+
+evidence:
+  tests_reviewed: 149
+  risks_identified: 0
+  trace:
+    ac_covered: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    ac_gaps: []
+  notes: "자동검증 직접 재현 — next lint 0 경고 / tsc --noEmit 0 에러 / vitest run 13 files 137 passed(단위, rolloverCommonBudget 신규 10) / test:integration 4 files 12 passed(공동 롤오버 신규 6 + 회식비 2 + 공용비 3 + 공동예산 1) / 마이그레이션 5개·pending 0(스키마 무변경). 단위: 회식비 cap 경계(정확도달·1원초과)·공용비 무한누적·음수/비정수 가드·회계 항등식(carryover+grant-expired===newBalance). 통합: 케이스1(ACTIVE 전체 인원=4 포함 입사월 GRANT·개인은 입사월 제외 0행·잔액=newBalance)·케이스2(회식비 EXPIRE 음수·잔액 cap 고정)·케이스3(공용비 EXPIRE 0행)·케이스4(ensure 선행 GRANT 정확 1건·grantAlreadyExisted=true)·케이스4b(인원 3→4 변동에도 박제 3 기준 cap/EXPIRE/잔액 — SF-1 영구 락)·케이스5(상위 멱등 재실행 행수 불변). ensure↔cron lock 키·yearMonth 일치를 코드 1:1 대조. git diff: 커밋 7파일이 File List 와 정확히 일치, 회귀 금지 파일 무변경."
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: "신규 인증/인가 표면 없음. 진입점(cron 라우트 /api/cron/monthly-rollover·관리자 재실행 액션 runMonthlyRolloverNow)은 무변경 — 둘 다 기존 가드 보존하며 processMonthlyRollover() 호출만. 서비스 확장은 서버 전용(트랜잭션 내부), 외부 입력 없음. RolloverStatusCard 는 서버 컴포넌트 표시 1줄 추가(detail 옵셔널 가드)."
+  performance:
+    status: PASS
+    notes: "기존 단일 트랜잭션에 카테고리 2개 분기 추가(각 advisory lock 1회·findMany 1·findFirst 1·create 1~3). advisory lock 은 xact 범위로 트랜잭션 종료 시 자동 해제, 보유 시간 짧음. 사내 소규모 인원 기준 부담 무시 가능. 통합 6케이스 980ms."
+  reliability:
+    status: PASS
+    notes: "다층 방어 — (1) 상위 SUCCESS 멱등 가드(같은 targetYearMonth 재실행 무행위, 케이스5 락), (2) GRANT 1행 불변식(존재 확인 후 생략), (3) ensure 와 동일 advisory lock 키로 동시생성 직렬화, (4) 박제 headcount invariant(grantRow.headcountAtGrant null 이면 throw — 은폐 방지), (5) 개인+공동 단일 트랜잭션으로 부분처리 시 전체 롤백. 공용비 EXPIRE 절대 0(통합 케이스3 명시 assert)."
+  maintainability:
+    status: PASS
+    notes: "이월·소멸·cap 계산을 순수 함수 rolloverCommonBudget 단일 출처화(서비스 인라인 금지 — coding-standards.md L8 정합). grant 는 computeCommonGrant 재사용(인당단가 단일 진실). 신규 스키마·마이그레이션·디렉토리 0건. 주석이 정합성 함정(인원수=ACTIVE 전체 vs eligible / ensure 선행 GRANT 박제)을 명시. 비즈니스 규칙 문서 처리순서 표기 동기화."
+
+recommendations:
+  immediate: []
+  future:
+    - action: "단일 트랜잭션 롤백(AC4c) — 공동 분기 강제 실패 시 개인 분기까지 롤백됨을 명시 검증하는 통합 테스트 1건 추가 검토. 현재 구조상(같은 tx) 보장은 성립하나 전용 테스트는 없음(저위험)."
+      refs:
+        - "lib/services/rollover-service.ts"
+        - "tests/services/common-rollover.integration.test.ts"
+    - action: "Task 7 수동 끝단 시나리오 4(멱등 중복클릭 UI)·5(입사월 인원차 prisma studio 대조)·6(개인/등록 회귀 + 콘솔 0건)은 미체크 — 4·5 는 통합 케이스 5·1 로 사실상 커버되나, 6(화면 회귀 + 콘솔 에러)은 사용자 끝단 확인 권장."
+      refs:
+        - "docs/stories/3.4.story.md"
+
+history:
+  - at: "2026-06-11T17:10:00+09:00"
+    gate: PASS
+    quality_score: 100
+    note: "최초 리뷰 — AC1~12 전부 구현·추적, 자동검증 직접 재현(lint 0·tsc 0·단위 137·통합 12·마이그레이션 무변경). PO 게이트 SF-1(박제 headcount 필수 불변식)이 코드+통합 케이스 4b 로 영구 락됨을 확인. ensure↔cron advisory lock 키·yearMonth 일치, GRANT 1행 불변식, 개인+공동 단일 트랜잭션 검증. 회귀 금지 파일 무변경·커밋 파일=File List 정확 일치(범위 누수 0). 비블로킹 future 2건(전용 롤백 테스트·수동 시나리오 6). 블로킹 이슈 0."
