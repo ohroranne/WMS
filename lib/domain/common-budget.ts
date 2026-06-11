@@ -46,3 +46,42 @@ export function exceedsCommonBudget(
 ): boolean {
   return amountKrw > balanceKrw;
 }
+
+// ─── Story 3.4: 매월 1일 공동 예산 이월·신규지급·소멸 계산 ──────────────
+// 규정 4.1·4.6조(회식비)·5.1조(공용비). 순수 함수 — DB·Date 미의존.
+// 한 카테고리·한 yearMonth 의 입력값(전월잔액·재직인원)만으로 결과가 결정된다.
+//
+// 공식(개인 간식비 rolloverPersonalSnack 동형, 단 cap 이 인원수에 비례):
+//   carryover  = max(0, previousBalance)        // 음수 잔액 가드
+//   grant      = headcount × perHead            // 회식비 20,000 / 공용비 10,000
+//   projected  = carryover + grant
+//   cap        = 회식비: headcount × 40,000 / 공용비: 없음(Infinity)
+//   expired    = max(0, projected − cap)        // 공용비는 항상 0(소멸 한도 없음)
+//   newBalance = projected − expired
+//
+// 규정 4.6조: 회식비 누적이 인당 환산 40,000(= headcount × 40,000) 초과 시 초과분 소멸.
+// 규정 5.1조: 공용비는 소멸 한도 없음 → expired 항상 0(계속 누적).
+export const TEAM_DINNER_CAP_PER_HEAD = 40_000 as const;
+
+export function rolloverCommonBudget(input: {
+  category: CommonBudgetCategory;
+  previousBalance: number;
+  headcount: number;
+}): { carryover: number; grant: number; expired: number; newBalance: number } {
+  const { category, previousBalance, headcount } = input;
+  if (!Number.isInteger(previousBalance)) {
+    throw new RangeError("previousBalance 는 정수여야 합니다.");
+  }
+  if (!Number.isInteger(headcount) || headcount < 0) {
+    throw new RangeError("headcount 는 0 이상의 정수여야 합니다.");
+  }
+  const carryover = Math.max(0, previousBalance);
+  const grant = computeCommonGrant({ category, headcount }); // 인당단가 단일 진실
+  const projected = carryover + grant;
+  const expired =
+    category === "TEAM_DINNER"
+      ? Math.max(0, projected - headcount * TEAM_DINNER_CAP_PER_HEAD)
+      : 0; // 공용비: 소멸 한도 없음(규정 5.1조)
+  const newBalance = projected - expired;
+  return { carryover, grant, expired, newBalance };
+}

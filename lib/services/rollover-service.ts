@@ -8,6 +8,12 @@ import {
   isEligibleForRollover,
   resolveRolloverYearMonths,
 } from "@/lib/domain/rollover-target";
+import {
+  computeCommonBudgetBalance,
+  rolloverCommonBudget,
+  TEAM_DINNER_CAP_PER_HEAD,
+  type CommonBudgetCategory,
+} from "@/lib/domain/common-budget";
 
 // Story 2.4 — 매월 1일 자동 처리(개인 간식비 분기).
 // 멱등 + 트랜잭션. 호출자: /api/cron/monthly-rollover (cron) · 관리자 재실행 액션.
@@ -21,6 +27,18 @@ import {
 //   RUNNING 을 트랜잭션 내부에서 생성하면 트랜잭션 롤백 시 그 행도 함께 사라져
 //   "실패 기록 자체가 없음" 상태가 되어 NFR8 위배. → RUNNING 은 트랜잭션 밖 단발 insert,
 //   SUCCESS 마킹은 트랜잭션 내부 update(같이 커밋), FAILED 마킹은 catch 밖 별도 update.
+
+// Story 3.4 — 회식비·공용비 한 카테고리의 매월 1일 처리 결과(상태 카드·감사용).
+export type CommonRolloverDetail = {
+  category: "TEAM_DINNER" | "COMMON_WELFARE";
+  previousBalance: number;
+  carryover: number;
+  grant: number;
+  expired: number;
+  newBalance: number;
+  headcount: number;
+  grantAlreadyExisted: boolean; // ensure 가 먼저 GRANT 를 만들어 둔 경우 true(GRANT 재생성 안 함)
+};
 
 export type RolloverDetail = {
   targetYearMonth: string;
@@ -38,6 +56,7 @@ export type RolloverDetail = {
     expired: number;
     newBalance: number;
   }>;
+  common: ReadonlyArray<CommonRolloverDetail>; // [회식비, 공용비] — Story 3.4
 };
 
 export type RolloverResult =
@@ -185,9 +204,22 @@ export async function processMonthlyRollover(input?: {
         totalExpired += expired;
       }
 
-      // TODO(Story 3.4): 회식비·공용 복지비 공동 예산 처리 분기를 같은 트랜잭션에서 호출.
-      //   예) await processCommonRollover(tx, targetYearMonth, previousYearMonth, eligible.length)
-      //   AC6 의 "확장 가능한 구조" 약속. 본 스토리는 개인 분기만 구현하고 자리만 남긴다.
+      // Story 3.4 — 회식비·공용 복지비 공동 예산 처리(같은 트랜잭션 tx).
+      // 공동 예산은 입사월 직원도 인원에 포함하므로(규정 7.1조) 개인용 eligible.length 가
+      // 아니라 ACTIVE 전체 인원(allActive.length)을 쓴다(AC1). 어느 카테고리가 실패해도
+      // 개인 분기까지 전체 롤백되어 부분 처리로 인한 잔액 불일치를 방지한다(AC4c).
+      const commonHeadcount = allActive.length;
+      const common: CommonRolloverDetail[] = [];
+      for (const category of ["TEAM_DINNER", "COMMON_WELFARE"] as const) {
+        common.push(
+          await processCommonRollover(tx, {
+            category,
+            targetYearMonth,
+            previousYearMonth,
+            headcount: commonHeadcount,
+          }),
+        );
+      }
 
       // 6) CronJobLog → SUCCESS 로 마무리(같은 트랜잭션)
       const finalDetail: RolloverDetail = {
@@ -198,6 +230,7 @@ export async function processMonthlyRollover(input?: {
         totalGrant,
         totalExpired,
         perUser,
+        common,
       };
       await tx.cronJobLog.update({
         where: { id: runningLog.id },
@@ -235,4 +268,114 @@ export async function processMonthlyRollover(input?: {
       message: "자동 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
     };
   }
+}
+
+// Story 3.4 — 회식비/공용비 한 카테고리의 매월 1일 이월·신규지급·소멸 처리.
+// 상위 processMonthlyRollover 의 트랜잭션 클라이언트(tx)를 받아 같은 트랜잭션에서 동작한다.
+// (개인 분기와 함께 커밋/롤백 — 부분 처리로 인한 잔액 불일치 방지, AC4c·8.)
+//
+// 멱등(AC9): ensure(페이지 첫 진입 fallback)가 cron 보다 먼저 같은 달 GRANT 를 만들 수
+//   있으므로, GRANT 존재를 확인해 (i) 없으면 CARRYOVER+GRANT+EXPIRE, (ii) 있으면 GRANT 는
+//   재생성하지 않고 CARRYOVER+EXPIRE 만 기록한다(GRANT 1행 불변식). 동시 생성 race 는
+//   ensure 와 동일한 advisory lock 키로 직렬화한다.
+async function processCommonRollover(
+  tx: Prisma.TransactionClient,
+  args: {
+    category: CommonBudgetCategory;
+    targetYearMonth: string;
+    previousYearMonth: string;
+    headcount: number;
+  },
+): Promise<CommonRolloverDetail> {
+  const { category, targetYearMonth, previousYearMonth, headcount } = args;
+
+  // 1) advisory lock — ensure(common-budget-service)와 동일 키·함수로 직렬화.
+  //    트랜잭션 종료 시 자동 해제(xact_lock).
+  const lockKey = `common-grant:${category}:${targetYearMonth}`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+
+  // 2) 전월잔액 = 전월 같은 category 의 CommonBudgetLedger amount 합(부호 있음).
+  const previousEntries = await tx.commonBudgetLedger.findMany({
+    where: { category, yearMonth: previousYearMonth },
+    select: { amount: true },
+  });
+  const previousBalance = computeCommonBudgetBalance(previousEntries).balanceKrw;
+
+  // 3) GRANT 존재 확인(lock 획득 후 재검증) — ensure 가 먼저 만들었을 수 있음.
+  const grantRow = await tx.commonBudgetLedger.findFirst({
+    where: { category, yearMonth: targetYearMonth, type: "GRANT" },
+  });
+
+  // 4) (필수 불변식, AC9) GRANT 가 이미 있으면 cap·EXPIRE 를 "박제 headcount" 기준으로 산정.
+  //    GRANT 행은 재생성하지 않아 grant 금액이 ensure 시점 인원으로 박제돼 있으므로,
+  //    cron 시점 인원이 달라졌어도(누락→재실행 사이 입·퇴사) 박제 인원으로 계산해야
+  //    getCommonBudgetBalanceKrw === newBalance(AC4a)가 성립한다.
+  const effectiveHeadcount = grantRow
+    ? (grantRow.headcountAtGrant ??
+        (() => {
+          throw new Error(
+            `GRANT 행 headcountAtGrant null (category=${category}, ym=${targetYearMonth})`,
+          );
+        })())
+    : headcount;
+
+  // 5) 도메인 순수 함수로 산정 — 서비스 인라인 계산 금지.
+  const { carryover, grant, expired, newBalance } = rolloverCommonBudget({
+    category,
+    previousBalance,
+    headcount: effectiveHeadcount,
+  });
+
+  // 6) CARRYOVER (carryover > 0 일 때만 — 0 이면 행 생성 안 함).
+  if (carryover > 0) {
+    await tx.commonBudgetLedger.create({
+      data: {
+        category,
+        yearMonth: targetYearMonth,
+        type: "CARRYOVER",
+        amount: carryover,
+        headcountAtGrant: null,
+        memo: `${previousYearMonth} 미사용 잔액 이월`,
+      },
+    });
+  }
+
+  // 7) GRANT — grantRow 가 없을 때만 생성(GRANT 1행 불변식). headcountAtGrant 박제.
+  if (!grantRow) {
+    await tx.commonBudgetLedger.create({
+      data: {
+        category,
+        yearMonth: targetYearMonth,
+        type: "GRANT",
+        amount: grant,
+        headcountAtGrant: effectiveHeadcount,
+        memo: `${targetYearMonth} 매월 1일 정기 산정`,
+      },
+    });
+  }
+
+  // 8) EXPIRE (expired > 0, 회식비만 가능 — 음수 부호). 공용비는 항상 0 이라 행 생성 안 됨.
+  if (expired > 0) {
+    await tx.commonBudgetLedger.create({
+      data: {
+        category,
+        yearMonth: targetYearMonth,
+        type: "EXPIRE",
+        amount: -expired,
+        headcountAtGrant: null,
+        memo: `누적 한도(인당 ${TEAM_DINNER_CAP_PER_HEAD.toLocaleString("ko-KR")}원) 초과 소멸`,
+      },
+    });
+  }
+
+  return {
+    category,
+    previousBalance,
+    carryover,
+    grant,
+    expired,
+    newBalance,
+    headcount: effectiveHeadcount,
+    grantAlreadyExisted: grantRow != null,
+  };
 }

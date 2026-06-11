@@ -60,8 +60,8 @@
 2. 트랜잭션 시작, `CronJobLog` RUNNING 기록
 3. 재직(ACTIVE) 직원 수 = `headcount` 산정
 4. 각 직원 개인 간식비: 전월잔액 계산 → CARRYOVER, GRANT(+20,000), 한도 초과 시 EXPIRE 기록
-5. 회식비 공동 예산: CARRYOVER, GRANT(+headcount×20,000), 초과분 EXPIRE
-6. 공용 복지비 공동 예산: CARRYOVER, GRANT(+headcount×10,000) (EXPIRE 없음)
+5. 회식비 공동 예산: CARRYOVER, GRANT(+headcount×20,000), 초과분 EXPIRE *(Story 3.4 구현)*
+6. 공용 복지비 공동 예산: CARRYOVER, GRANT(+headcount×10,000) (EXPIRE 없음) *(Story 3.4 구현)*
 7. 커밋 → `CronJobLog` SUCCESS(headcount·지급/이월/소멸액 detail 기록). 실패 시 롤백 + FAILED 기록 → 관리자 재실행 가능
 
 > **계산 함수는 모두 DB 없이 입력값 → 출력값으로 테스트 가능해야 한다.** 예: `rolloverPersonalSnack({ previousBalance, grant: 20000, cap: 40000 })` → `{ newBalance, expired }`.

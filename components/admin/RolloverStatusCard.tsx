@@ -23,6 +23,13 @@ export async function RolloverStatusCard() {
       totalGrant?: number;
       totalCarryover?: number;
       totalExpired?: number;
+      // Story 3.4 — 공동 예산 요약(옵셔널: 구버전 SUCCESS detail 에는 없음).
+      common?: Array<{
+        category: "TEAM_DINNER" | "COMMON_WELFARE";
+        grant: number;
+        carryover: number;
+        expired: number;
+      }>;
     };
     return (
       <section
@@ -38,6 +45,16 @@ export async function RolloverStatusCard() {
           {(detail.totalCarryover ?? 0).toLocaleString("ko-KR")}원 · 소멸{" "}
           {(detail.totalExpired ?? 0).toLocaleString("ko-KR")}원
         </p>
+        {Array.isArray(detail.common) && detail.common.length > 0 && (
+          <p className="mt-1 text-xs text-gray-600">
+            {detail.common
+              .map(
+                (c) =>
+                  `${c.category === "TEAM_DINNER" ? "회식비" : "공용비"} 지급 ${c.grant.toLocaleString("ko-KR")}원·이월 ${c.carryover.toLocaleString("ko-KR")}원·소멸 ${c.expired.toLocaleString("ko-KR")}원`,
+              )
+              .join(" / ")}
+          </p>
+        )}
       </section>
     );
   }
