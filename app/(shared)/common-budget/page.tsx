@@ -29,7 +29,7 @@ export default async function CommonBudgetPage() {
 
         <div className="mt-6 flex flex-col gap-3 sm:gap-4">
           <CommonBudgetSummaryCard {...teamDinner} />
-          {/* 회식비 등록·내역 진입(Story 3.2). 공용 복지비 링크는 Story 3.3 에서 추가. */}
+          {/* 회식비 등록·내역(3.2)·공용 복지비 등록·내역(3.3) 진입 */}
           <div className="-mt-1 flex gap-2">
             <Link
               href="/expenses/team-dinner/new"
@@ -45,6 +45,20 @@ export default async function CommonBudgetPage() {
             </Link>
           </div>
           <CommonBudgetSummaryCard {...commonWelfare} />
+          <div className="-mt-1 flex gap-2">
+            <Link
+              href="/expenses/common-welfare/new"
+              className="rounded-md bg-brand-navy px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-cyan"
+            >
+              공용 복지비 사용 등록
+            </Link>
+            <Link
+              href="/expenses/common-welfare"
+              className="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-brand-navy transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-cyan"
+            >
+              사용 내역 보기
+            </Link>
+          </div>
         </div>
       </main>
 

@@ -1,0 +1,61 @@
+schema: 1
+story: "3.3"
+story_title: "공용 복지비 사용 등록"
+gate: CONCERNS
+status_reason: "Story 3.3 자체 구현은 PASS 수준 — 회식비(3.2) 패턴을 참석자 제거·품목 추가·3테이블 트랜잭션으로 정확히 단순화했고 AC1~5 전부 통합 테스트로 락(대표 승인 문구 미포함 명시 assert 포함). 단, AC6 가 '한 줄도 변경 금지'로 명시한 회식비 파일 2개(team-dinner/actions.ts·TeamDinnerExpenseForm.tsx)가 작업 트리에서 수정된 채 File List 에 누락 — 2026-06-08 규정 개정에 따른 별도 코스 수정(공동예산 초과차단)이 3.3 작업 트리에 섞여 있음. 3.3 를 Done·커밋하기 전 분리 또는 별도 추적이 필요(추적성·범위 위생)."
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-11T16:05:00+09:00"
+
+top_issues:
+  - id: "SCOPE-001"
+    severity: medium
+    summary: "AC6 가 변경 금지로 명시한 회식비 파일 2개(team-dinner/actions.ts 6줄·TeamDinnerExpenseForm.tsx 2줄)가 작업 트리에서 수정됨. '대표 승인 별도 처리' 문구 제거(2026-06-08 규정 개정 반영)로 변경 자체는 정당하나, Story 3.3 의 File List 에 없고 AC6 의 명시적 경계('한 줄도 변경 안 함')를 문자 그대로 위반. 별도 코스 수정(sprint-change-proposal-공동예산-초과차단·새 규정 PDF·business-rules 문서 변경)이 3.3 커밋에 번들될 위험."
+    suggested_owner: po
+    refs:
+      - "app/(shared)/expenses/team-dinner/actions.ts"
+      - "components/expenses/TeamDinnerExpenseForm.tsx"
+      - "docs/sprint-change-proposal-공동예산-초과차단.md"
+
+waiver: { active: false }
+
+quality_score: 90
+expires: "2026-06-25T16:05:00+09:00"
+
+evidence:
+  tests_reviewed: 133
+  risks_identified: 1
+  trace:
+    ac_covered: [1, 2, 3, 4, 5]
+    ac_gaps: []
+  notes: "자동검증 직접 재현 — next lint 0 경고 / tsc --noEmit 0 에러 / vitest run 13 files 127 passed(단위 무회귀) / test:integration 3 files 6 passed(공용비 신규 3 + 회식비 2 + 공동예산 1) / 마이그레이션 5개·pending 0(스키마 무변경). AC1·2·3·4 는 통합 테스트 3케이스로 락(정상 3테이블 등록·잔액 차감·ExpenseAttendee 0건 / 초과 경고·차단 아님·대표 승인 미포함 assert·음수 잔액 허용 / 영수증 누락 거부·원자성 0행). AC5(전 직원 공유 목록)는 page.tsx 의 payerId 필터 부재를 코드 리뷰로 확인(목록 페이지 자동 테스트는 없음 — 저위험 서버 쿼리, Task7 시나리오5 수동 보완). 진짜 핵심 회귀 금지 파일(lib/domain·lib/services·prisma/schema·/api/files·middleware·CommonBudgetSummaryCard·AppHeader) 은 git diff 무변경 확인."
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: "등록 페이지·목록 페이지·Server Action 모두 첫 줄 requireUser() + (shared)/layout + 미들웨어 matcher(/expenses/:path*) 3중 방어. 역할 분기 없음(requireRole 미사용 — AC9 정합). 서버 경계 Zod 재검증(items 필수 포함)·사진 File 분기(미첨부/0바이트/MIME 화이트리스트/용량) 재검증으로 클라이언트만 믿지 않음. 영수증 서빙은 3.2 가 이미 /api/files 의 isSharedCategory 에 COMMON_WELFARE 를 포함시켜 전 직원 200(본 스토리 무변경), 개인 간식비 본인/관리자 가드 보존."
+  performance:
+    status: PASS
+    notes: "목록 take:200, paidAt/createdAt 정렬. 사진 디스크 저장을 트랜잭션 밖에서 먼저 수행해 DB 락 시간 단축. 회식비보다 단순(참석자 조회·createMany 없음 — 3테이블). 사내 소규모 인원 기준 부담 없음."
+  reliability:
+    status: PASS
+    notes: "Expense+Attachment+CommonBudgetLedger(SPEND) 를 단일 prisma.$transaction 으로 묶어 부분 기록 방지. 트랜잭션 실패 시 디스크 고아 사진 best-effort unlink + 일반 오류 안내. 공용비는 초과 허용(경고만)이므로 음수 잔액 throw 를 의도적으로 두지 않음(규정 5.1조 정합·회식비와 동일). 잔액은 ledger 합으로만 산출."
+  maintainability:
+    status: PASS
+    notes: "예산 초과 판정을 클라이언트 폼·서버 액션 모두 exceedsCommonBudget 도메인 함수로 단일 출처화(인라인 비교 없음 — 3.2 MNT-001 교훈 답습, 드리프트 방지). 신규 도메인·서비스·스키마·마이그레이션 0건(전부 재사용). 옵셔널 체이닝 가드(state?.ok) 유지. 레이어 분리·주석·TODO(Epic 5) 정확. 문서 정합(frontend-architecture.md 1줄) 반영."
+
+recommendations:
+  immediate:
+    - action: "Story 3.3 를 Done 처리·커밋하기 전에, 회식비 파일 2개(team-dinner/actions.ts·TeamDinnerExpenseForm.tsx) 및 규정 개정 문서(sprint-change-proposal·business-rules·규정 PDF) 변경을 별도 코스 수정 커밋/스토리로 분리하거나, 의도된 동반 변경이면 3.3 File List·Change Log 에 명시해 추적성을 확보할 것."
+      refs:
+        - "app/(shared)/expenses/team-dinner/actions.ts"
+        - "components/expenses/TeamDinnerExpenseForm.tsx"
+  future:
+    - action: "공유 목록 페이지(/expenses/common-welfare)의 payerId 필터 부재(전 직원 공유)·정렬·take 한도는 현재 자동 테스트 미포함 — 향후 페이지/쿼리 통합 테스트로 보완 검토(현재 Task7 시나리오5 수동 검증으로 보완)."
+      refs:
+        - "app/(shared)/expenses/common-welfare/page.tsx"
+
+history:
+  - at: "2026-06-11T16:05:00+09:00"
+    gate: CONCERNS
+    quality_score: 90
+    note: "최초 리뷰 — AC1~5 전부 구현·통합 테스트 3케이스로 락, 자동검증 직접 재현(lint 0·tsc 0·단위 127·통합 6·마이그레이션 무변경). 핵심 회귀 금지 파일 무변경 확인. SCOPE-001(medium·비블로킹) 1건: AC6 변경 금지 회식비 파일 2개가 작업 트리에 수정된 채 File List 누락(2026-06-08 규정 개정 코스 수정이 섞임) — Done 전 분리/추적 필요. 3.3 자체 코드는 PASS 수준."

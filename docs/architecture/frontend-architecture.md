@@ -8,6 +8,7 @@ app/
   (shared)/
     common-budget/              # 공동 예산(직원·관리자 모두 접근 — 공유 조회)
     expenses/team-dinner/       # 회식비 등록·공유 조회(직원·관리자 공유, Story 3.2)
+    expenses/common-welfare/    # 공용 복지비 등록·공유 조회(직원·관리자 공유, Story 3.3)
   (employee)/
     dashboard/                  # 개인 대시보드(잔액·게이지·소멸예정)
     expenses/new/               # 사용 내역 등록(카테고리별 동적 폼)
