@@ -11,12 +11,15 @@ export function PersonalBalanceCard({
   spentKrw,
   yearMonth,
   usedFallback,
+  reservedKrw,
 }: {
   balanceKrw: number;
   grantedKrw: number;
   spentKrw: number;
   yearMonth: string;
   usedFallback: boolean;
+  // Story 4.1: 현재 예약(보류) 중 금액. 전달되고 > 0 일 때만 안내 줄을 표시(기존 호출부 무변경).
+  reservedKrw?: number;
 }) {
   const grantedLabel = usedFallback
     ? `기본 지급 ${grantedKrw.toLocaleString("ko-KR")}`
@@ -34,6 +37,12 @@ export function PersonalBalanceCard({
       <p className="mt-1 text-xs text-gray-500">
         {grantedLabel} − 사용 {spentKrw.toLocaleString("ko-KR")}
       </p>
+      {reservedKrw !== undefined && reservedKrw > 0 && (
+        <p className="mt-2 text-xs font-medium text-amber-700">
+          예약 중 {reservedKrw.toLocaleString("ko-KR")}원 (구매 신청) — 남은 잔액에
+          이미 반영됨
+        </p>
+      )}
       {usedFallback && (
         <p className="mt-2 text-xs text-gray-500">
           ※ 자동 지급 처리 전이라 기본 월지급{" "}

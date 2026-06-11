@@ -1,0 +1,29 @@
+// 온라인 구매 신청 도메인 — 상태 라벨·취소 가능 판정·입력 한도 (Story 4.1).
+// 규정 3.4조(경영지원 결제 대행). DB·IO 없음 — 순수 상수·함수만.
+
+export const PURCHASE_MAX_AMOUNT_KRW = 10_000_000; // 개인 간식비 등록과 동일 상한
+export const PURCHASE_MAX_QUANTITY = 1_000;
+
+// prisma PurchaseStatus 와 호환되는 문자열 union(도메인이 Prisma 에 의존하지 않게 자체 정의).
+export type PurchaseRequestStatus =
+  | "REQUESTED"
+  | "BATCHED"
+  | "PURCHASED"
+  | "RECEIVED"
+  | "CANCELLED"
+  | "RETURNED";
+
+export const PURCHASE_STATUS_LABEL: Record<PurchaseRequestStatus, string> = {
+  REQUESTED: "신청됨",
+  BATCHED: "취합됨",
+  PURCHASED: "결제완료",
+  RECEIVED: "수령확인",
+  CANCELLED: "취소됨",
+  RETURNED: "반품됨",
+};
+
+// 4.1 범위: 결제 전(REQUESTED)만 신청자가 취소 가능 → 예약 잔액 복원.
+// BATCHED 이후(관리자 취합·결제 진입)는 취소 불가(Story 4.2/4.3 범위).
+export function isCancellablePurchase(status: PurchaseRequestStatus): boolean {
+  return status === "REQUESTED";
+}

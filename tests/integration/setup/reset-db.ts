@@ -9,6 +9,7 @@ const TABLES = [
   "Attachment",
   "Expense",
   "PersonalLedger",
+  "PurchaseRequest",
   "CommonBudgetLedger",
   "CronJobLog",
   "User",

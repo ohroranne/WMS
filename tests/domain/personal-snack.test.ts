@@ -17,6 +17,7 @@ describe("computePersonalBalance — 잔액 = 거래내역 합 (당월 GRANT/CAR
       balanceKrw: 20_000,
       grantedKrw: 20_000,
       spentKrw: 0,
+      reservedKrw: 0,
       usedFallback: true,
     });
     // 기본 월지급 상수 자체도 명시적으로 고정 (규정 3.2조 기준값).
@@ -29,6 +30,7 @@ describe("computePersonalBalance — 잔액 = 거래내역 합 (당월 GRANT/CAR
       balanceKrw: 15_000,
       grantedKrw: 20_000,
       spentKrw: 5_000,
+      reservedKrw: 0,
       usedFallback: true,
     });
   });
@@ -42,6 +44,7 @@ describe("computePersonalBalance — 잔액 = 거래내역 합 (당월 GRANT/CAR
       balanceKrw: 10_000,
       grantedKrw: 20_000,
       spentKrw: 10_000,
+      reservedKrw: 0,
       usedFallback: true,
     });
   });
@@ -55,6 +58,7 @@ describe("computePersonalBalance — 잔액 = 거래내역 합 (당월 GRANT/CAR
       balanceKrw: 15_000,
       grantedKrw: 20_000,
       spentKrw: 5_000,
+      reservedKrw: 0,
       usedFallback: false,
     });
   });
@@ -68,8 +72,65 @@ describe("computePersonalBalance — 잔액 = 거래내역 합 (당월 GRANT/CAR
       balanceKrw: 11_000,
       grantedKrw: 13_000,
       spentKrw: 2_000,
+      reservedKrw: 0,
       usedFallback: false,
     });
+  });
+});
+
+// ─── Story 4.1: 예약(RESERVE/RESERVE_RELEASE) — 표시용 reservedKrw 가산 ─────
+// balanceKrw 는 RESERVE 가 이미 ledgerSum 에 들어가 자동 차감되고, reservedKrw 는
+// 보류 중 합계(표시용). grantedKrw·spentKrw 는 RESERVE 미포함(불변).
+describe("computePersonalBalance — reservedKrw (Story 4.1 예약 표시·잔액 차감)", () => {
+  it("RESERVE 없음 → reservedKrw=0 (회귀)", () => {
+    const entries: LedgerEntry[] = [
+      { type: "GRANT", amount: 20_000 },
+      { type: "SPEND", amount: -5_000 },
+    ];
+    expect(computePersonalBalance(entries).reservedKrw).toBe(0);
+  });
+
+  it("GRANT+20000 / RESERVE-5000 → reservedKrw=5000, balanceKrw=15000 (가용은 예약 차감)", () => {
+    const entries: LedgerEntry[] = [
+      { type: "GRANT", amount: 20_000 },
+      { type: "RESERVE", amount: -5_000 },
+    ];
+    const r = computePersonalBalance(entries);
+    expect(r.reservedKrw).toBe(5_000);
+    expect(r.balanceKrw).toBe(15_000);
+  });
+
+  it("GRANT+20000 / RESERVE-5000 / RESERVE_RELEASE+5000 → reservedKrw=0, balanceKrw=20000 (취소 복원)", () => {
+    const entries: LedgerEntry[] = [
+      { type: "GRANT", amount: 20_000 },
+      { type: "RESERVE", amount: -5_000 },
+      { type: "RESERVE_RELEASE", amount: 5_000 },
+    ];
+    const r = computePersonalBalance(entries);
+    expect(r.reservedKrw).toBe(0);
+    expect(r.balanceKrw).toBe(20_000);
+  });
+
+  it("다중 예약 RESERVE-3000 / RESERVE-2000 → reservedKrw=5000", () => {
+    const entries: LedgerEntry[] = [
+      { type: "GRANT", amount: 20_000 },
+      { type: "RESERVE", amount: -3_000 },
+      { type: "RESERVE", amount: -2_000 },
+    ];
+    expect(computePersonalBalance(entries).reservedKrw).toBe(5_000);
+  });
+
+  it("RESERVE 가 끼어도 grantedKrw·spentKrw 는 RESERVE 미포함(불변)", () => {
+    const entries: LedgerEntry[] = [
+      { type: "GRANT", amount: 20_000 },
+      { type: "SPEND", amount: -4_000 },
+      { type: "RESERVE", amount: -6_000 },
+    ];
+    const r = computePersonalBalance(entries);
+    expect(r.grantedKrw).toBe(20_000); // RESERVE 미포함
+    expect(r.spentKrw).toBe(4_000); // RESERVE 미포함
+    expect(r.reservedKrw).toBe(6_000);
+    expect(r.balanceKrw).toBe(10_000); // 20000 - 4000 - 6000
   });
 });
 

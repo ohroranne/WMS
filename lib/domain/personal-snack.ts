@@ -23,6 +23,7 @@ export type PersonalBalance = {
   balanceKrw: number;
   grantedKrw: number; // 표시용 — fallback 또는 실제 GRANT/CARRYOVER/INITIAL_PRORATE 합
   spentKrw: number; // 표시용 — SPEND 합의 절댓값
+  reservedKrw: number; // 표시용 — 현재 보류(예약) 중 합계(RESERVE+RESERVE_RELEASE 합의 절댓값, 항상 ≥ 0). balanceKrw 는 이미 이 금액을 차감해 반영함.
   usedFallback: boolean;
 };
 
@@ -34,6 +35,7 @@ export function computePersonalBalance(
 ): PersonalBalance {
   let grantedActual = 0; // GRANT + CARRYOVER + INITIAL_PRORATE 합
   let spent = 0; // SPEND 합의 절댓값
+  let reservedRaw = 0; // RESERVE(음수) + RESERVE_RELEASE(양수) 합 (net ≤ 0)
   let ledgerSum = 0; // entries.amount 합 (부호 그대로)
 
   for (const entry of entries) {
@@ -46,6 +48,8 @@ export function computePersonalBalance(
       grantedActual += entry.amount;
     } else if (entry.type === "SPEND") {
       spent += Math.abs(entry.amount);
+    } else if (entry.type === "RESERVE" || entry.type === "RESERVE_RELEASE") {
+      reservedRaw += entry.amount;
     }
   }
 
@@ -55,6 +59,7 @@ export function computePersonalBalance(
     balanceKrw: usedFallback ? ledgerSum + MONTHLY_GRANT_KRW : ledgerSum,
     grantedKrw: usedFallback ? MONTHLY_GRANT_KRW : grantedActual,
     spentKrw: spent,
+    reservedKrw: Math.max(0, -reservedRaw),
     usedFallback,
   };
 }

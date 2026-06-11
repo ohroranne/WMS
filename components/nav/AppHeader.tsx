@@ -80,6 +80,12 @@ export function AppHeader({ name, role }: { name: string; role: Role }) {
               등록하기
             </Link>
             <Link
+              href="/purchases"
+              className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
+            >
+              구매 신청
+            </Link>
+            <Link
               href="/common-budget"
               className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
             >
