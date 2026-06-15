@@ -52,6 +52,12 @@ export function AppHeader({ name, role }: { name: string; role: Role }) {
             >
               공동 예산
             </Link>
+            <Link
+              href="/admin/purchase-batches"
+              className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
+            >
+              구매 취합
+            </Link>
             <span
               className="cursor-not-allowed whitespace-nowrap rounded px-3 py-1.5 text-white/40"
               title="이후 단계에서 추가됩니다"

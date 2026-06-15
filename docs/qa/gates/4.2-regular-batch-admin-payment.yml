@@ -1,0 +1,55 @@
+schema: 1
+story: "4.2"
+story_title: "정기 취합 & 관리자 일괄 결제"
+gate: PASS
+status_reason: "결제 정합성(확정 차감 2행·차액 복원·초과 차단·race 롤백)에 더해, 2차 리뷰에서 Should-Fix 2건을 해소했다 — (1) /api/files 권한 분기 통합 테스트 7케이스 신설(TEST-001), (2) AC3 영수증 최소 1장을 서버·폼에서 강제(정합성 우선). 자동 검증 전부 통과(lint 0 / tsc 0 / 단위 161 / 통합 33). 남은 DOC-001 은 nice-to-have(문서 문구 정합, SM)."
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-15T09:06:04+09:00"
+
+top_issues:
+  - id: "DOC-001"
+    severity: low
+    summary: "영수증 조회 권한이 AC3/Task3 원안(관리자 전용)에서 '로그인 전 직원 조회 허용'으로 확대됨(소유자 구두 승인·Change Log v0.3 기록). AC/Task 본문 문구 정합 필요(코드는 최신 결정 반영) — nice-to-have, 비차단."
+    suggested_owner: sm
+    refs: ["docs/stories/4.2.story.md", "app/api/files/[id]/route.ts"]
+
+waiver: { active: false }
+
+quality_score: 100
+expires: "2026-06-29T09:06:04+09:00"
+
+evidence:
+  tests_reviewed: 35 # 단위 13(purchase-batch) + 통합 14(배치 8 + 파일권한 7 신규 중 본 스토리 분)
+  risks_identified: 1 # DOC-001 문서 문구 정합(low, nice-to-have)
+  trace:
+    ac_covered: [1, 2, 3, 4, 5]
+    ac_gaps: []
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: "모든 Server Action 첫 줄 requireRole('ADMIN') + (admin) 레이아웃 + 미들웨어 3중 가드, 입력 서버 경계 Zod 재검증, 사진 경로 탈출은 getAbsolutePath 재사용으로 차단. 2차 리뷰에서 /api/files 권한 분기를 통합 테스트 7케이스(비로그인 401·배치 영수증 전 직원 200·개인 타인 403·본인/관리자 200·공유 200·없음 404)로 락 — authz 무테스트 해소. 배치 영수증 전 직원 조회는 소유자 승인(8인 투명성, 등록·수정은 직원 경로 부재)."
+  performance:
+    status: PASS
+    notes: "8인 규모. 배치 영수증 조회에 @@index([batchId]) 신설, 이력 take:50, 신청 목록 take:200. 잔액은 기존 (userId, yearMonth) 인덱스 + computePersonalBalance 재사용(별도 집계 테이블 없음). 일괄 결제는 사진 저장을 트랜잭션 밖에서 수행해 DB 락 시간 최소화."
+  reliability:
+    status: PASS
+    notes: "일괄 결제 전체가 단일 prisma.$transaction — 신청별 updateMany(where status=REQUESTED, count===0 throw)로 부분 결제 방지, 신청자·달 합 음수 시 throw 로 초과 차단, 실패 시 저장 영수증 best-effort unlink 보상. 통합 케이스4(초과)·6(취소 race)에서 전체 롤백(배치 0행) 확인. 이월은 신청 무변경."
+  maintainability:
+    status: PASS
+    notes: "계산은 순수 도메인 purchase-batch.ts(nextCutoff·groupRequestsByRequester·검증 상수, Prisma 비의존)로 분리·단위 테스트로 락. 확정 차감은 RESERVE_RELEASE(+예약)+SPEND(−실제) 2행을 원 RESERVE 와 같은 yearMonth 로 기록해 computePersonalBalance 가 자동 수렴(잔액 컬럼 없음). 4.1 의 race·보상 패턴 재사용(새 패턴 발명 없음)."
+
+recommendations:
+  immediate: []
+  resolved:
+    - action: "[해소] /api/files/[id] 권한 분기 통합 테스트 7케이스 신설(TEST-001)."
+      refs: ["tests/services/files-route.integration.test.ts"]
+    - action: "[해소] AC3 영수증 최소 1장 서버(payPurchaseBatch)·폼(BatchPaymentForm) 강제 + 통합 케이스 8(영수증 0장 거부)."
+      refs: ["app/(admin)/admin/purchase-batches/actions.ts", "components/admin/purchase-batches/BatchPaymentForm.tsx", "tests/services/purchase-batch.integration.test.ts"]
+  future:
+    - action: "영수증 조회 권한 확대 결정(전 직원 조회)을 AC3/Task3 본문에 반영해 문서-코드 정합(DOC-001). 추후 민감도 상승 시 '본인 신청이 속한 배치 영수증만' 으로 좁히는 옵션 검토."
+      refs: ["docs/stories/4.2.story.md"]
+    - action: "Epic 5 도착 시 마감 월(MonthlyClose) 가드를 일괄 결제·이월 경로에도 적용(현재는 개인 등록·4.1 과 동일하게 TODO 로 합의된 부채)."
+      refs: ["app/(admin)/admin/purchase-batches/actions.ts"]
+    - action: "Task 8 수동 끝단 시나리오(영수증 권한·차액 복원·이월 잔존)는 소유자 검증 완료 — E2E(Playwright) 자동화는 선택 사항으로 후속 검토."
+      refs: ["docs/stories/4.2.story.md"]

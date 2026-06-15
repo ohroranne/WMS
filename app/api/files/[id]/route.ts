@@ -39,18 +39,31 @@ export async function GET(
       });
     }
 
-    const isOwner = attachment.expense.payerId === session.user.id;
-    const isAdmin = session.user.role === "ADMIN";
-    // 공유 카테고리(회식비·공용 복지비)는 로그인한 전 직원에게 허용(FR13, Story 3.2 AC5).
-    // 개인 간식비(PERSONAL_SNACK)는 기존 본인/관리자 한정 가드 유지.
-    const isSharedCategory =
-      attachment.expense.category === "TEAM_DINNER" ||
-      attachment.expense.category === "COMMON_WELFARE";
-    if (!isOwner && !isAdmin && !isSharedCategory) {
-      return new NextResponse("권한이 없습니다.", {
-        status: 403,
+    // 이론상 없음(expenseId·batchId 둘 다 null) — 방어적으로 404.
+    if (attachment.batchId == null && attachment.expense == null) {
+      return new NextResponse("파일을 찾을 수 없습니다.", {
+        status: 404,
         headers: PRIVATE_HEADERS,
       });
+    }
+
+    // Story 4.2: 배치 영수증(batchId 채워짐)은 로그인한 전 직원이 조회 가능.
+    //   본인 차감액이 실제 결제액과 맞는지 확인하는 용도(사용자 결정 2026-06-11).
+    //   등록·수정은 관리자 일괄 결제 경로에만 있으므로 조회 허용은 안전.
+    // expense 첨부(개인/회식/공용)는 기존 정책 유지:
+    //   - 본인(payerId) 또는 관리자 또는 공유 카테고리(회식비·공용 복지비)만 허용.
+    if (attachment.expense != null) {
+      const isOwner = attachment.expense.payerId === session.user.id;
+      const isAdmin = session.user.role === "ADMIN";
+      const isSharedCategory =
+        attachment.expense.category === "TEAM_DINNER" ||
+        attachment.expense.category === "COMMON_WELFARE";
+      if (!isOwner && !isAdmin && !isSharedCategory) {
+        return new NextResponse("권한이 없습니다.", {
+          status: 403,
+          headers: PRIVATE_HEADERS,
+        });
+      }
     }
 
     // 경로 탈출은 저장 시점에 차단되지만, 방어적으로 한 번 더 확인.

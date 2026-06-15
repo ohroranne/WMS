@@ -10,6 +10,8 @@ const TABLES = [
   "Expense",
   "PersonalLedger",
   "PurchaseRequest",
+  "PurchaseBatch",
+  "ScheduleConfig",
   "CommonBudgetLedger",
   "CronJobLog",
   "User",

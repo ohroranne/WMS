@@ -25,7 +25,7 @@ export default async function PurchasesPage() {
   });
   const balance = computePersonalBalance(ledgerEntries);
 
-  const items = (await prisma.purchaseRequest.findMany({
+  const requests = await prisma.purchaseRequest.findMany({
     where: { requesterId: user.id },
     orderBy: { createdAt: "desc" },
     take: 200,
@@ -37,8 +37,57 @@ export default async function PurchasesPage() {
       reservedAmount: true,
       status: true,
       createdAt: true,
+      batchId: true,
     },
-  })) as PurchaseRequestRow[];
+  });
+
+  // Story 4.2: 결제완료 신청의 실제 결제액(SPEND 절댓값) — 목록에 "결제 N원" 표시용.
+  // 신청 화면에서 본인이 실제 차감액을 바로 확인할 수 있게 한다.
+  const spendRows = requests.length
+    ? await prisma.personalLedger.findMany({
+        where: {
+          userId: user.id,
+          type: "SPEND",
+          relatedRequestId: { in: requests.map((r) => r.id) },
+        },
+        select: { relatedRequestId: true, amount: true },
+      })
+    : [];
+  const paidByRequest = new Map<string, number>();
+  for (const row of spendRows) {
+    if (row.relatedRequestId) {
+      paidByRequest.set(row.relatedRequestId, Math.abs(row.amount));
+    }
+  }
+
+  // Story 4.2: 결제완료 신청의 배치 영수증 — 본인이 실제 결제 증빙을 직접 확인할 수 있게
+  // 목록에 "영수증 보기" 링크를 단다(/api/files 는 로그인 직원 조회 허용).
+  const batchIds = [
+    ...new Set(
+      requests
+        .filter((r) => r.status === "PURCHASED" && r.batchId)
+        .map((r) => r.batchId as string),
+    ),
+  ];
+  const batchAttachments = batchIds.length
+    ? await prisma.attachment.findMany({
+        where: { batchId: { in: batchIds } },
+        select: { id: true, batchId: true, originalName: true },
+      })
+    : [];
+  const receiptsByBatch = new Map<string, { id: string; originalName: string }[]>();
+  for (const a of batchAttachments) {
+    if (!a.batchId) continue;
+    const arr = receiptsByBatch.get(a.batchId) ?? [];
+    arr.push({ id: a.id, originalName: a.originalName });
+    receiptsByBatch.set(a.batchId, arr);
+  }
+
+  const items: PurchaseRequestRow[] = requests.map((r) => ({
+    ...r,
+    paidAmount: paidByRequest.get(r.id) ?? null,
+    receipts: r.batchId ? receiptsByBatch.get(r.batchId) ?? [] : [],
+  }));
 
   return (
     <div className="flex min-h-screen flex-col bg-white">

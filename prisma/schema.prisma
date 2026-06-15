@@ -102,8 +102,9 @@ model Expense {
 
 model Attachment {
   id           String         @id @default(cuid())
-  expenseId    String
-  expense      Expense        @relation(fields: [expenseId], references: [id])
+  expenseId    String?        // Story 4.2: 배치 영수증은 null (배치 결제엔 Expense 없음)
+  expense      Expense?       @relation(fields: [expenseId], references: [id])
+  batchId      String?        // Story 4.2: 배치 영수증이면 PurchaseBatch.id (soft pointer)
   type         AttachmentType
   filePath     String // UPLOAD_DIR 하위 상대 경로 ("2026-06/<cuid>.jpg")
   originalName String
@@ -112,6 +113,7 @@ model Attachment {
   createdAt    DateTime       @default(now())
 
   @@index([expenseId])
+  @@index([batchId])
 }
 
 // relatedExpenseId / relatedRequestId 는 의도적으로 FK 제약 없는 soft pointer.
@@ -240,4 +242,34 @@ model PurchaseRequest {
   createdAt       DateTime       @default(now())
 
   @@index([requesterId]) // N-2: 본인 신청 목록 조회(where requesterId) 빈발
+}
+
+// ─── Story 4.2: 정기 취합 & 관리자 일괄 결제 (규정 3.4조) ──────────────
+// 온라인 구매 일괄 결제 배치 상태. manual-close 모델에서 배치는
+// 관리자 액션 시점에만 생성되므로 종단 상태만 둔다(OPEN/CLOSED 라이프사이클 미채택).
+enum PurchaseBatchStatus {
+  PAID          // 일괄 결제 완료
+  CARRIED_OVER  // 담당자 부재로 다음 주기 이월(AC5)
+}
+
+// 정기 취합 1건 (규정 3.4조). 관리자가 결제 또는 이월을 실행한 시점에 1행 생성.
+// adminId 는 soft pointer(FK 없음 — PersonalLedger 패턴).
+model PurchaseBatch {
+  id          String              @id @default(cuid())
+  scheduledAt DateTime            // 이 배치가 대응하는 취합 마감 시각(nextCutoff 기준)
+  closedAt    DateTime            // 관리자가 결제/이월을 실행한 시각
+  status      PurchaseBatchStatus
+  totalAmount Int                 @default(0) // PAID: 실제결제액 합, CARRIED_OVER: 0
+  adminId     String?             // 실행한 관리자(soft pointer)
+  note        String?             // 이월 사유 등 메모
+  createdAt   DateTime            @default(now())
+}
+
+// 정기 취합 일정 설정(단일 행). 관리자만 변경(AC1).
+model ScheduleConfig {
+  id          String   @id @default("singleton")
+  weekday     Int      @default(1)       // 0=일 ~ 6=토 (기본 월요일)
+  cutoffTime  String   @default("11:00") // "HH:MM" (KST)
+  updatedById String?                    // soft pointer
+  updatedAt   DateTime @updatedAt
 }

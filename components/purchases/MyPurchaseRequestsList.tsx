@@ -15,6 +15,10 @@ export type PurchaseRequestRow = {
   reservedAmount: number;
   status: PurchaseRequestStatus;
   createdAt: Date;
+  // Story 4.2: 결제완료(PURCHASED) 행의 실제 결제액(SPEND 절댓값). 그 외엔 null.
+  paidAmount?: number | null;
+  // Story 4.2: 결제완료 신청이 속한 배치의 영수증(직원 조회용). 그 외엔 빈 배열.
+  receipts?: { id: string; originalName: string }[];
 };
 
 function formatKrw(n: number): string {
@@ -85,12 +89,34 @@ export function MyPurchaseRequestsList({
               </a>
               <p className="mt-1 text-xs text-gray-600">
                 수량 {item.quantity.toLocaleString("ko-KR")}개 · 예상{" "}
-                {formatKrw(item.estimatedAmount)} · 예약{" "}
-                {formatKrw(item.reservedAmount)}
+                {formatKrw(item.estimatedAmount)}
+                {item.status === "REQUESTED" && (
+                  <> · 예약 {formatKrw(item.reservedAmount)}</>
+                )}
+                {item.status === "PURCHASED" && item.paidAmount != null && (
+                  <> · 결제 {formatKrw(item.paidAmount)}</>
+                )}
               </p>
               <p className="mt-1 text-xs text-gray-400">
                 신청일 {formatKstDate(item.createdAt)}
               </p>
+              {item.status === "PURCHASED" &&
+              item.receipts &&
+              item.receipts.length > 0 ? (
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  {item.receipts.map((r) => (
+                    <a
+                      key={r.id}
+                      href={`/api/files/${r.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-brand-blue underline"
+                    >
+                      영수증 보기
+                    </a>
+                  ))}
+                </div>
+              ) : null}
             </div>
             {isCancellablePurchase(item.status) && (
               <PurchaseCancelButton requestId={item.id} />
