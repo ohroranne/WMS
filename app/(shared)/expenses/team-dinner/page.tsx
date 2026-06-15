@@ -10,7 +10,7 @@ const LIST_LIMIT = 200;
 export default async function TeamDinnerExpensesPage() {
   const user = await requireUser();
 
-  const items = await prisma.expense.findMany({
+  const rows = await prisma.expense.findMany({
     where: { category: "TEAM_DINNER" },
     orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
     take: LIST_LIMIT,
@@ -19,8 +19,10 @@ export default async function TeamDinnerExpensesPage() {
       amount: true,
       paidAt: true,
       merchant: true,
+      memo: true,
       dinnerRound: true,
       status: true,
+      payerId: true,
       payer: { select: { name: true } },
       attachments: {
         select: { id: true, mimeType: true },
@@ -30,8 +32,18 @@ export default async function TeamDinnerExpensesPage() {
         select: { name: true },
         orderBy: { createdAt: "asc" },
       },
+      // Story 5.1 — 검토 대기(PENDING) 요청 여부.
+      editRequests: {
+        where: { status: "PENDING" },
+        select: { id: true },
+        take: 1,
+      },
     },
   });
+  const items = rows.map(({ editRequests, ...rest }) => ({
+    ...rest,
+    hasPendingRequest: editRequests.length > 0,
+  }));
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
@@ -56,7 +68,7 @@ export default async function TeamDinnerExpensesPage() {
         </div>
 
         <section className="mt-6">
-          <TeamDinnerExpensesList items={items} />
+          <TeamDinnerExpensesList items={items} currentUserId={user.id} />
           {items.length >= LIST_LIMIT && (
             <p className="mt-3 text-center text-xs text-gray-500">
               최근 {LIST_LIMIT}건만 표시됩니다.

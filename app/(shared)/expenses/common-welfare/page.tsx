@@ -10,7 +10,7 @@ const LIST_LIMIT = 200;
 export default async function CommonWelfareExpensesPage() {
   const user = await requireUser();
 
-  const items = await prisma.expense.findMany({
+  const rows = await prisma.expense.findMany({
     where: { category: "COMMON_WELFARE" },
     orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
     take: LIST_LIMIT,
@@ -20,14 +20,26 @@ export default async function CommonWelfareExpensesPage() {
       paidAt: true,
       merchant: true,
       items: true,
+      memo: true,
       status: true,
+      payerId: true,
       payer: { select: { name: true } },
       attachments: {
         select: { id: true, mimeType: true },
         take: 1,
       },
+      // Story 5.1 — 검토 대기(PENDING) 요청 여부.
+      editRequests: {
+        where: { status: "PENDING" },
+        select: { id: true },
+        take: 1,
+      },
     },
   });
+  const items = rows.map(({ editRequests, ...rest }) => ({
+    ...rest,
+    hasPendingRequest: editRequests.length > 0,
+  }));
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
@@ -52,7 +64,7 @@ export default async function CommonWelfareExpensesPage() {
         </div>
 
         <section className="mt-6">
-          <CommonWelfareExpensesList items={items} />
+          <CommonWelfareExpensesList items={items} currentUserId={user.id} />
           {items.length >= LIST_LIMIT && (
             <p className="mt-3 text-center text-xs text-gray-500">
               최근 {LIST_LIMIT}건만 표시됩니다.

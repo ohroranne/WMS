@@ -34,6 +34,16 @@ export function toYearMonthKst(d: Date): string {
   }).format(d);
 }
 
+// Date → KST 기준 "YYYY-MM-DD" (결제일 표기·수정 요청 변경 판정 기준 — Story 5.1)
+export function toYmdKst(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
 // 내부 헬퍼: parsePaidAtKst 의 유효성 재검증용
 function toYearMonthDayKst(d: Date): string {
   return new Intl.DateTimeFormat("en-CA", {

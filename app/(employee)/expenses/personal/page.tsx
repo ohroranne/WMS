@@ -22,7 +22,7 @@ export default async function MyPersonalExpensesPage() {
   const balance = computePersonalBalance(ledgerEntries);
 
   // status 필터 없음 — Story 2.6 REFUNDED 배지가 자연 등장하도록.
-  const items = await prisma.expense.findMany({
+  const rows = await prisma.expense.findMany({
     where: {
       payerId: user.id,
       category: "PERSONAL_SNACK",
@@ -40,8 +40,18 @@ export default async function MyPersonalExpensesPage() {
         select: { id: true, mimeType: true },
         take: 1,
       },
+      // Story 5.1 — 검토 대기(PENDING) 요청이 있으면 "검토 중" 배지로 전환.
+      editRequests: {
+        where: { status: "PENDING" },
+        select: { id: true },
+        take: 1,
+      },
     },
   });
+  const items = rows.map(({ editRequests, ...rest }) => ({
+    ...rest,
+    hasPendingRequest: editRequests.length > 0,
+  }));
 
   return (
     <div className="flex min-h-screen flex-col bg-white">

@@ -1,0 +1,53 @@
+schema: 1
+story: '5.1'
+story_title: '수정·삭제 요청 & 관리자 승인'
+gate: PASS
+status_reason: '5개 AC 전부 구현·테스트되고 도메인/서비스/액션/UI 계층 분리·트랜잭션 정합성·권한 가드가 견고하다. 잔여 항목은 모두 낮은 심각도의 향후 개선 제안이다.'
+reviewer: 'Quinn (Test Architect)'
+updated: '2026-06-15T15:42:00+09:00'
+
+top_issues:
+  - id: 'STALE-PENDING-ON-DIRECT'
+    severity: low
+    summary: '관리자 직접 수정·삭제(AC5) 시 같은 내역의 PENDING 요청이 정리되지 않고 남는다. 이후 승인은 NOT_ACTIVE/재검증으로 안전하게 차단되어 데이터 손상은 없으나, 잔존 PENDING 요청이 관리자에게 혼란을 줄 수 있다.'
+    suggested_owner: dev
+    refs: ['app/(admin)/admin/edit-requests/actions.ts']
+  - id: 'EMPTY-ADMIN-EDIT-MESSAGE'
+    severity: low
+    summary: '관리자 직접 수정에서 변경 없이 제출하면 "수정 내용이 더 이상 유효하지 않습니다(새로고침)" 메시지가 노출된다. 실제 원인(변경된 내용 없음)과 안내가 어긋난다.'
+    suggested_owner: dev
+    refs: ['app/(admin)/admin/edit-requests/actions.ts', 'lib/services/edit-request-service.ts']
+
+waiver: { active: false }
+
+quality_score: 95
+expires: '2026-06-29T15:42:00+09:00'
+
+evidence:
+  tests_reviewed: 34
+  risks_identified: 2
+  trace:
+    ac_covered: [1, 2, 3, 4, 5]
+    ac_gaps: []
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: '모든 Server Action 첫 줄 권한 가드(requireUser/requireRole). 직원 요청은 payerId===user.id 서버 검증으로 본인 격리(AC2). 입력은 Zod·도메인 화이트리스트로 서버 경계 재검증. 관리자 화면 3중 방어(미들웨어+layout+requireRole).'
+  performance:
+    status: PASS
+    notes: '관리자 대기 목록 @@index([status, createdAt]), 중복검사 @@index([expenseId]). 재계산은 단일 트랜잭션 내 원장 집계로 N+1 없음.'
+  reliability:
+    status: PASS
+    notes: '상태 전이 race 보호(updateMany where 기대상태 + count===0 throw → 자동 롤백). 금액 증액 승인 시 음수 방지 재검증(INSUFFICIENT). 내역+원장 한 트랜잭션 원자성. 서비스 오류코드→사용자 메시지 매핑.'
+  maintainability:
+    status: PASS
+    notes: 'domain(순수)·service(트랜잭션)·action·UI 계층 분리. AC4/AC5 동일 서비스 함수 공유(D6, 중복 제거). enum 신설 없이 REFUND/SPEND/VOID 재사용. 단위 24·통합 10 신규, 전체 단위 199·tsc 무오류.'
+
+recommendations:
+  immediate: []
+  future:
+    - action: '관리자 직접 수정·삭제 시 동일 내역의 잔존 PENDING 요청을 자동 정리(또는 안내)하는 처리를 5.2 정산 대시보드와 함께 검토'
+      refs: ['app/(admin)/admin/edit-requests/actions.ts']
+    - action: '관리자 직접 수정 빈 제출 시 "변경된 내용이 없습니다" 전용 메시지로 분기'
+      refs: ['app/(admin)/admin/edit-requests/actions.ts']

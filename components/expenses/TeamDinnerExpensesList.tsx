@@ -2,14 +2,21 @@
 // 개인 목록(MyPersonalExpensesList) 패턴 답습 + 회식비 특화(회차·참석자·등록자).
 
 import type { ExpenseStatus } from "@prisma/client";
+import {
+  EditDeleteRequestForm,
+  PendingRequestBadge,
+} from "@/components/expenses/EditDeleteRequestForm";
 
 type ListItem = {
   id: string;
   amount: number;
   paidAt: Date;
   merchant: string;
+  memo: string | null;
   dinnerRound: string | null;
   status: ExpenseStatus;
+  payerId: string;
+  hasPendingRequest: boolean;
   payer: { name: string };
   attachments: { id: string; mimeType: string }[];
   attendees: { name: string }[];
@@ -50,7 +57,13 @@ function StatusBadge({ status }: { status: ExpenseStatus }) {
   );
 }
 
-export function TeamDinnerExpensesList({ items }: { items: ListItem[] }) {
+export function TeamDinnerExpensesList({
+  items,
+  currentUserId,
+}: {
+  items: ListItem[];
+  currentUserId: string;
+}) {
   if (items.length === 0) {
     return (
       <p className="rounded-md border border-dashed border-gray-300 px-4 py-10 text-center text-sm text-gray-500">
@@ -99,6 +112,25 @@ export function TeamDinnerExpensesList({ items }: { items: ListItem[] }) {
               <p className="mt-1 text-xs text-gray-500">
                 등록자: {item.payer.name}
               </p>
+              {/* Story 5.1 — 본인이 등록한 ACTIVE 회식비만 수정·삭제 요청 가능. */}
+              {item.status === "ACTIVE" &&
+                item.payerId === currentUserId &&
+                (item.hasPendingRequest ? (
+                  <PendingRequestBadge />
+                ) : (
+                  <EditDeleteRequestForm
+                    expense={{
+                      id: item.id,
+                      category: "TEAM_DINNER",
+                      amount: item.amount,
+                      paidAtYmd: formatKstYmd(item.paidAt),
+                      merchant: item.merchant,
+                      items: null,
+                      memo: item.memo,
+                      dinnerRound: item.dinnerRound,
+                    }}
+                  />
+                ))}
             </div>
           </li>
         );

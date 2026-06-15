@@ -45,6 +45,10 @@ model User {
 
   // Story 4.1: 온라인 구매 신청 역참조(가상 필드 — DB 컬럼 아님)
   purchaseRequests PurchaseRequest[]
+
+  // Story 5.1: 수정·삭제 요청 역참조(가상 필드 — DB 컬럼 아님)
+  editRequestsMade     EditRequest[] @relation("editRequester") // 본인이 올린 요청
+  editRequestsReviewed EditRequest[] @relation("editReviewer")  // 관리자로서 검토한 요청
 }
 
 // ─── Story 2.1: 사용 내역 / 첨부 / 개인 잔액 거래내역 ────────────────
@@ -96,6 +100,7 @@ model Expense {
   createdAt   DateTime      @default(now())
   attachments Attachment[]
   attendees   ExpenseAttendee[] // Story 3.2: 회식 참석자 명단(가상 필드 — DB 컬럼 아님)
+  editRequests EditRequest[] // Story 5.1: 이 내역에 대한 수정·삭제 요청(가상 필드 — DB 컬럼 아님)
 
   @@index([yearMonth, category])
   @@index([payerId, category])
@@ -280,4 +285,44 @@ model ScheduleConfig {
   cutoffTime  String   @default("11:00") // "HH:MM" (KST)
   updatedById String?                    // soft pointer
   updatedAt   DateTime @updatedAt
+}
+
+// ─── Story 5.1: 사용 내역 수정·삭제 요청 & 관리자 승인 (FR16 · 규정 6장) ──────
+// 직원은 본인 Expense 의 수정·삭제를 "사유와 함께 요청"만 하고 직접 변경하지 못한다(AC2).
+// 관리자가 승인(APPROVED)하는 시점에만 변경이 반영되고 개인 잔액·공동 예산이 재계산된다(AC4).
+// 승인(요청 경유)과 관리자 직접 변경(AC5)은 동일 서비스 함수를 호출해 재계산 로직을 단일화한다.
+//   - type:    EDIT(필드 수정) | DELETE(소프트 삭제 → Expense.status VOID)
+//   - reason:  요청 사유(필수, AC1)
+//   - proposedChanges: EDIT 요청의 변경 제안(JSON, 화이트리스트 필드만). DELETE 는 null.
+//   - status:  PENDING(대기) → APPROVED | REJECTED. 이미 처리된 요청은 재처리 차단(canAdminReview).
+// requesterId/reviewedById 는 명시적 관계(역참조 User.editRequestsMade / editRequestsReviewed).
+
+enum RequestType {
+  EDIT
+  DELETE
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model EditRequest {
+  id              String       @id @default(cuid())
+  expenseId       String
+  expense         Expense      @relation(fields: [expenseId], references: [id])
+  requesterId     String
+  requester       User         @relation("editRequester", fields: [requesterId], references: [id])
+  type            RequestType
+  reason          String
+  proposedChanges Json? // EDIT 요청의 변경 제안(화이트리스트 필드만). DELETE 는 null.
+  status          ReviewStatus @default(PENDING)
+  reviewedById    String?
+  reviewedBy      User?        @relation("editReviewer", fields: [reviewedById], references: [id])
+  reviewedAt      DateTime?
+  createdAt       DateTime     @default(now())
+
+  @@index([status, createdAt]) // 관리자 대기 목록 정렬(최신순)
+  @@index([expenseId])         // 동일 내역 중복 PENDING 요청 검사
 }

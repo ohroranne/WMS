@@ -64,6 +64,12 @@ export function AppHeader({ name, role }: { name: string; role: Role }) {
             >
               구매 반품
             </Link>
+            <Link
+              href="/admin/edit-requests"
+              className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
+            >
+              수정·삭제 요청
+            </Link>
             <span
               className="cursor-not-allowed whitespace-nowrap rounded px-3 py-1.5 text-white/40"
               title="이후 단계에서 추가됩니다"

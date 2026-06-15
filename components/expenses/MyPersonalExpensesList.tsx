@@ -3,6 +3,10 @@
 
 import Link from "next/link";
 import type { ExpenseStatus } from "@prisma/client";
+import {
+  EditDeleteRequestForm,
+  PendingRequestBadge,
+} from "@/components/expenses/EditDeleteRequestForm";
 
 type ListItem = {
   id: string;
@@ -11,6 +15,7 @@ type ListItem = {
   merchant: string;
   memo: string | null;
   status: ExpenseStatus;
+  hasPendingRequest: boolean;
   attachments: { id: string; mimeType: string }[];
 };
 
@@ -100,6 +105,24 @@ export function MyPersonalExpensesList({ items }: { items: ListItem[] }) {
                   </Link>
                 </div>
               )}
+              {/* Story 5.1 — 본인 ACTIVE 내역 수정·삭제 요청(직접 변경 불가, 요청만). */}
+              {item.status === "ACTIVE" &&
+                (item.hasPendingRequest ? (
+                  <PendingRequestBadge />
+                ) : (
+                  <EditDeleteRequestForm
+                    expense={{
+                      id: item.id,
+                      category: "PERSONAL_SNACK",
+                      amount: item.amount,
+                      paidAtYmd: formatKstYmd(item.paidAt),
+                      merchant: item.merchant,
+                      items: null,
+                      memo: item.memo,
+                      dinnerRound: null,
+                    }}
+                  />
+                ))}
             </div>
           </li>
         );
