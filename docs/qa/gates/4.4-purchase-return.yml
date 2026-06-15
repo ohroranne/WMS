@@ -1,0 +1,52 @@
+schema: 1
+story: "4.4"
+story_title: "미수령·반품 처리 (잔액 복원 · 관리자 2단계 승인)"
+gate: PASS
+status_reason: "반품 정합성의 핵심 위험(교차월 한도 처리 시 REFUND+EXPIRE 이중 차감)이 PO 검증 단계에서 C1 으로 잡혀 computeReturnRefund 가 refund=원결제 전액·expired=초과분만 반환하도록 수정됐고, 단위 (c)(d) + 통합 6/6b 가 잔액 순증가 = refund−expired 와 잔여 한도 0(무손실)을 회귀 락. 2단계 승인 두 경로(요청→확정/반려, 단독)·본인+상태 동시 가드·트랜잭션 count 가드 race·사진 트랜잭션 밖 저장+보상이 모두 단위/통합으로 고정. 자동 검증 전부 통과(lint 0 / tsc 0 / 단위 175 / 통합 56 / 마이그레이션 9건)."
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-15T14:35:00+09:00"
+
+top_issues: []
+
+waiver: { active: false }
+
+quality_score: 100
+expires: "2026-06-29T14:35:00+09:00"
+
+evidence:
+  tests_reviewed: 32 # 단위 14(purchase-request 판정 3함수×7상태 + 라벨) + 단위 6(computeReturnRefund 교차월) + 통합 12(요청·확정·반려·권한·race)
+  risks_identified: 0
+  trace:
+    ac_covered: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    ac_gaps: []
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: "직원 requestPurchaseReturn 첫 줄 requireUser + findFirst(where id, requesterId=본인, status in [PURCHASED,RECEIVED]) 동시 가드(타인 신청은 통합 케이스 3 으로 거부 락). 관리자 finalize/reject 첫 줄 requireRole(ADMIN), (admin) 레이아웃·미들웨어 3중 방어. 입력은 서버 경계 Zod 재검증(requestId·reason). 반품 사진(type:RETURN, requestId)은 4.3 /api/files requestId 분기(본인·관리자만)로 자동 보호 — 파일 서빙 무변경(AC9). 사진 경로 탈출은 getAbsolutePath 재사용으로 차단."
+  performance:
+    status: PASS
+    notes: "8인 규모. 목록·관리자 화면 모두 relatedRequestId in / requestId in 묶음 1쿼리(REFUND/EXPIRE·반품 사진·결제액)로 N+1 없음. Attachment.requestId·PurchaseRequest.requesterId 인덱스 재사용. 사진 저장은 트랜잭션 밖에서 수행해 DB 락 시간 최소화. 신규 enum 값은 기존 select·전이가 만들지 않아 회귀 면적 0."
+  reliability:
+    status: PASS
+    notes: "모든 상태 전이가 prisma.$transaction + updateMany(where status in [...], count===0 throw) race 가드(통합 케이스 10 재확정 차단·중복 REFUND 없음으로 락). 확정 트랜잭션은 전이+SPEND 조회+현재잔액 합산+REFUND[+EXPIRE]+사진을 원자적으로 묶음. 사진 저장 실패·트랜잭션 실패 시 cleanupStored best-effort 보상(고아 파일 방지). RETURN_RACE/SPEND_MISSING/일반 오류 메시지 분기. 요청·반려는 잔액 무변동(통합 1·9·9b computePersonalBalance 전후 동일)."
+  maintainability:
+    status: PASS
+    notes: "상태 전이 판정 3함수(canEmployeeRequestReturn·canAdminFinalizeReturn·canAdminRejectReturn)와 복원 금액 computeReturnRefund 를 Prisma·Date 비의존 순수 함수로 분리, 단위로 7상태·6케이스 락(인라인 status 비교 없음). 4.1/4.2/4.3 의 updateMany count 가드·사진 보상·묶음 조회 패턴 재사용(새 패턴 발명 없음). C1 이중 차감 방지 의도와 '매월 1일 이월 CARRYOVER+GRANT→EXPIRE 와 동일 의미'를 액션·도메인 양쪽 주석으로 설명. 스키마는 enum 2값 + nullable 컬럼 3개(기존 행 무손실) 단일 마이그레이션."
+
+recommendations:
+  immediate: []
+  resolved:
+    - action: "[해소] C1(Critical) 교차월 한도 초과 시 REFUND(순액)+EXPIRE(초과분) 이중 차감 모순 — computeReturnRefund 가 refund=원결제 전액 반환·EXPIRE 가 초과분만 되돌리도록 수정, 단위 (c)(d)·통합 6/6b(잔여 한도 0·무손실) 회귀 락."
+      refs: ["lib/domain/personal-snack.ts", "tests/domain/personal-snack.test.ts", "tests/services/purchase-return.integration.test.ts"]
+    - action: "[해소] S1 반려 복귀 상태(receivedAt 추론)를 RECEIVED 원복(통합 9)·PURCHASED 원복(통합 9b) 두 분기로 분리 락."
+      refs: ["tests/services/purchase-return.integration.test.ts"]
+  future:
+    - action: "입사월(7.1조 한도 미적용) 사용자의 교차월 반품 특례는 미적용(현재 표준 40,000 한도). 원 결제가 과거 달이려면 이미 입사 익월 이후라 실질 발생 가능성은 거의 없음 — 필요 시 후속 보강."
+      refs: ["lib/domain/personal-snack.ts"]
+    - action: "동일 사용자에 대한 관리자 동시 확정(서로 다른 신청)이나 같은 달 SPEND 되돌림이 다른 교차월 복원과 겹치는 복합 시나리오에서 일시적으로 가용 잔액이 40,000 을 미세 초과할 수 있음(관리자 단독·극히 드묾, 다음 1일 이월의 EXPIRE 로 자가 정정). 마감 정책과 함께 Epic 5 에서 정밀화 검토."
+      refs: ["app/(admin)/admin/purchase-returns/actions.ts"]
+    - action: "부분 반품·신청자 요청 철회·교차월 정밀 정산(원 SPEND↔REFUND 월 대조)·정산 화면 연계·마감월 반품 허용 정책은 Epic 5 인계(D5)."
+      refs: ["docs/stories/4.4.story.md", "docs/prd/epic-4-온라인-구매-신청처리.md"]
+    - action: "브라우저 끝단 시나리오(Task 9, 7케이스)는 수동 검증 미완 — 사용자/Dev 직접 수행 영역(자동 게이트와 별개)."
+      refs: ["docs/stories/4.4.story.md"]

@@ -204,3 +204,34 @@ export function computeRefundableAmount(input: {
   }
   return { ok: true };
 }
+
+// ─── Story 4.4: 반품 복원 금액(교차월 한도 처리) ───────────────────
+// 복원은 항상 현재(열린) 달에 반영(D3). REFUND 는 **항상 원 결제 전액**을 현재 달에
+// 되돌리고, 교차월에 누적 한도(40,000)를 넘기는 초과분만 즉시 EXPIRE 로 소멸한다
+// (매월 1일 이월의 CARRYOVER+GRANT → EXPIRE 와 동일 의미). 잔액 순증가 = refund − expired.
+// ⚠️ refund 에 순액(min)을 적고 EXPIRE 까지 함께 빼면 잔액이 이중으로 깎인다(금지).
+// 원 SPEND 월은 읽기만(과거 달 비침범).
+export function computeReturnRefund(input: {
+  spentAmount: number; // 원 SPEND 절댓값(양의 정수) — 복원 대상
+  originalYearMonth: string; // 원 SPEND 가 기록된 월 "2026-05"
+  currentYearMonth: string; // 반품 확정 시점 KST 월 "2026-06"
+  currentBalanceKrw: number; // 현재(열린) 달 가용 잔액(복원 반영 전)
+}): { refund: number; expired: number; yearMonth: string } {
+  // refund = REFUND 원장 금액(= 원 결제 전액), expired = EXPIRE 원장 금액(한도 초과분).
+  const { spentAmount, originalYearMonth, currentYearMonth, currentBalanceKrw } =
+    input;
+  if (!Number.isInteger(spentAmount) || spentAmount <= 0) {
+    throw new RangeError("spentAmount 는 양의 정수여야 합니다.");
+  }
+  if (!Number.isInteger(currentBalanceKrw)) {
+    throw new RangeError("currentBalanceKrw 는 정수여야 합니다.");
+  }
+  // 같은 달이면 그달 SPEND 를 되돌리는 것이라 캡을 넘길 수 없음 → 전액 복원·소멸 0.
+  if (originalYearMonth === currentYearMonth) {
+    return { refund: spentAmount, expired: 0, yearMonth: currentYearMonth };
+  }
+  // 교차월: 전액 복원 후 누적 한도(40,000) 초과분만 즉시 소멸.
+  const projected = currentBalanceKrw + spentAmount;
+  const expired = Math.max(0, projected - PERSONAL_CAP_KRW);
+  return { refund: spentAmount, expired, yearMonth: currentYearMonth };
+}

@@ -1,9 +1,11 @@
 import {
   PURCHASE_STATUS_LABEL,
   isCancellablePurchase,
+  canEmployeeRequestReturn,
   type PurchaseRequestStatus,
 } from "@/lib/domain/purchase-request";
 import { PurchaseCancelButton } from "@/components/purchases/PurchaseCancelButton";
+import { ReturnRequestForm } from "@/components/purchases/ReturnRequestForm";
 
 // Story 4.1 — 본인 구매 신청 목록(서버 컴포넌트). 각 행: 품목 링크·수량·예상/예약 금액·
 // 상태 배지·신청일. REQUESTED(취소 가능) 행에만 취소 버튼 노출.
@@ -24,6 +26,18 @@ export type PurchaseRequestRow = {
   receivedAt?: Date | null;
   // Story 4.3: 수령 확인 시 첨부한 물품 실물 사진들(PRODUCT). 그 외엔 빈 배열.
   productPhotos?: { id: string }[];
+  // Story 4.4: 반품 사유(RETURN_REQUESTED/RETURNED 표시용).
+  returnReason?: string | null;
+  // Story 4.4: 반품 요청 시각(경로 A). 관리자 단독 처리는 null 가능.
+  returnRequestedAt?: Date | null;
+  // Story 4.4: 반품 확정(RETURNED) 시각.
+  returnedAt?: Date | null;
+  // Story 4.4: 반품 증빙 사진들(RETURN). 그 외엔 빈 배열.
+  returnPhotos?: { id: string }[];
+  // Story 4.4: 반품 복원 원장 금액 — refundKrw=REFUND 합(원 결제 전액), expiredKrw=EXPIRE 절댓값 합.
+  // 순 복원액 = refundKrw − expiredKrw.
+  refundKrw?: number | null;
+  expiredKrw?: number | null;
 };
 
 function formatKrw(n: number): string {
@@ -68,6 +82,7 @@ const STATUS_BADGE_CLS: Record<PurchaseRequestStatus, string> = {
   BATCHED: "bg-amber-50 text-amber-700",
   PURCHASED: "bg-indigo-50 text-indigo-700",
   RECEIVED: "bg-green-50 text-green-700",
+  RETURN_REQUESTED: "bg-orange-50 text-orange-700",
   CANCELLED: "bg-gray-100 text-gray-500",
   RETURNED: "bg-gray-100 text-gray-500",
 };
@@ -222,11 +237,92 @@ function RequestRow({ item }: { item: PurchaseRequestRow }) {
               ) : null}
             </>
           ) : null}
+
+          {/* Story 4.4: 반품 요청 대기 — 관리자 확정 전(잔액 무변동). */}
+          {item.status === "RETURN_REQUESTED" ? (
+            <div className="mt-1.5 rounded-md bg-orange-50/60 px-3 py-2">
+              <p className="text-xs font-medium text-orange-700">
+                관리자 확정 대기 중입니다. 확정 시 잔액이 복원됩니다.
+              </p>
+              {item.returnReason ? (
+                <p className="mt-1 text-xs text-gray-600">
+                  사유: {item.returnReason}
+                </p>
+              ) : null}
+              <ReturnPhotoThumbs photos={item.returnPhotos} />
+            </div>
+          ) : null}
+
+          {/* Story 4.4: 반품 확정 — 복원/소멸 금액 표시(순 복원액 = refund − expired). */}
+          {item.status === "RETURNED" ? (
+            <div className="mt-1.5">
+              {item.returnedAt ? (
+                <p className="text-xs text-gray-500">
+                  반품일 {formatKstDate(item.returnedAt)}
+                </p>
+              ) : null}
+              {item.refundKrw != null ? (
+                <p className="mt-0.5 text-xs text-gray-700">
+                  복원{" "}
+                  <span className="font-semibold text-brand-navy">
+                    {formatKrw(item.refundKrw - (item.expiredKrw ?? 0))}
+                  </span>
+                  {item.expiredKrw != null && item.expiredKrw > 0 ? (
+                    <span className="ml-1 text-gray-500">
+                      (원 결제 {formatKrw(item.refundKrw)} 중 한도 초과{" "}
+                      {formatKrw(item.expiredKrw)} 소멸)
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
+              {item.returnReason ? (
+                <p className="mt-0.5 text-xs text-gray-600">
+                  사유: {item.returnReason}
+                </p>
+              ) : null}
+              <ReturnPhotoThumbs photos={item.returnPhotos} />
+            </div>
+          ) : null}
+
+          {/* Story 4.4: 결제완료·수령확인 행에 반품 요청 폼(기본 접힘). */}
+          {canEmployeeRequestReturn(item.status) ? (
+            <ReturnRequestForm requestId={item.id} />
+          ) : null}
         </div>
         {isCancellablePurchase(item.status) && (
           <PurchaseCancelButton requestId={item.id} />
         )}
       </div>
     </li>
+  );
+}
+
+// Story 4.4: 반품 증빙 사진 썸네일(4.3 물품사진 동형). 없으면 미렌더.
+function ReturnPhotoThumbs({ photos }: { photos?: { id: string }[] }) {
+  if (!photos || photos.length === 0) return null;
+  return (
+    <div className="mt-1.5">
+      <p className="text-xs text-gray-500">반품 증빙 사진</p>
+      <div className="mt-1 flex flex-wrap gap-1.5">
+        {photos.map((p, i) => (
+          <a
+            key={p.id}
+            href={`/api/files/${p.id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`반품 사진 ${i + 1} 크게 보기`}
+            className="block h-16 w-16 overflow-hidden rounded border border-gray-200 hover:opacity-90"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={`/api/files/${p.id}`}
+              alt={`반품 사진 ${i + 1}`}
+              loading="lazy"
+              className="h-full w-full object-cover"
+            />
+          </a>
+        ))}
+      </div>
+    </div>
   );
 }

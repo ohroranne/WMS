@@ -3,6 +3,7 @@ import {
   MONTHLY_GRANT_KRW,
   computePersonalBalance,
   computeRefundableAmount,
+  computeReturnRefund,
   exceedsBalance,
   type LedgerEntry,
 } from "@/lib/domain/personal-snack";
@@ -220,5 +221,81 @@ describe("computePersonalBalance — REFUND 회귀 (Story 2.6 AC2 잔액 복원 
       { type: "REFUND", amount: 5_000 },
     ];
     expect(computePersonalBalance(entries).balanceKrw).toBe(20_000);
+  });
+});
+
+// ─── Story 4.4: computeReturnRefund — 반품 복원 금액(교차월 한도) ──────
+// 핵심: refund 는 항상 원결제 전액(= REFUND 원장 금액), expired 는 한도 초과분(= EXPIRE 절댓값).
+// 잔액 순증가 = refund − expired. 이중 차감 금지(C1).
+describe("computeReturnRefund — 교차월 한도 처리(refund=전액, expired=초과분)", () => {
+  it("(a) 같은 달 반품 → 전액 복원·소멸 0", () => {
+    const r = computeReturnRefund({
+      spentAmount: 5_000,
+      originalYearMonth: "2026-06",
+      currentYearMonth: "2026-06",
+      currentBalanceKrw: 35_000,
+    });
+    expect(r).toEqual({ refund: 5_000, expired: 0, yearMonth: "2026-06" });
+  });
+
+  it("(b) 교차월·한도 내(현재 20000 + 5000 = 25000 ≤ 40000) → 전액 복원·소멸 0", () => {
+    const r = computeReturnRefund({
+      spentAmount: 5_000,
+      originalYearMonth: "2026-05",
+      currentYearMonth: "2026-06",
+      currentBalanceKrw: 20_000,
+    });
+    expect(r).toEqual({ refund: 5_000, expired: 0, yearMonth: "2026-06" });
+    expect(r.refund - r.expired).toBe(5_000); // 순증가
+  });
+
+  it("(c) 교차월·한도 초과(현재 38000 + 5000 = 43000 → 초과 3000) → refund 전액·expired 3000", () => {
+    const r = computeReturnRefund({
+      spentAmount: 5_000,
+      originalYearMonth: "2026-05",
+      currentYearMonth: "2026-06",
+      currentBalanceKrw: 38_000,
+    });
+    expect(r).toEqual({ refund: 5_000, expired: 3_000, yearMonth: "2026-06" });
+    expect(r.refund - r.expired).toBe(2_000); // 순증가 2000 → 잔액 40000
+  });
+
+  it("(d) 교차월·잔여 한도 0(현재 40000 + 5000 = 45000 → 초과 5000) → refund 전액·expired 전액·순증가 0", () => {
+    const r = computeReturnRefund({
+      spentAmount: 5_000,
+      originalYearMonth: "2026-05",
+      currentYearMonth: "2026-06",
+      currentBalanceKrw: 40_000,
+    });
+    expect(r).toEqual({ refund: 5_000, expired: 5_000, yearMonth: "2026-06" });
+    expect(r.refund - r.expired).toBe(0); // 잔액 무변동(이중 차감 금지)
+  });
+
+  it("(e) spentAmount 0/음수/소수 → RangeError", () => {
+    const base = {
+      originalYearMonth: "2026-05",
+      currentYearMonth: "2026-06",
+      currentBalanceKrw: 0,
+    };
+    expect(() => computeReturnRefund({ ...base, spentAmount: 0 })).toThrow(
+      RangeError,
+    );
+    expect(() => computeReturnRefund({ ...base, spentAmount: -5_000 })).toThrow(
+      RangeError,
+    );
+    expect(() => computeReturnRefund({ ...base, spentAmount: 1.5 })).toThrow(
+      RangeError,
+    );
+  });
+
+  it("(e2) currentBalanceKrw 소수 → RangeError", () => {
+    expect(() =>
+      computeReturnRefund({
+        spentAmount: 5_000,
+        originalYearMonth: "2026-05",
+        currentYearMonth: "2026-06",
+        currentBalanceKrw: 1.5,
+      }),
+    ).toThrow(RangeError);
   });
 });

@@ -403,3 +403,129 @@ export async function confirmPurchaseReceipt(
     };
   }
 }
+
+// ─── Story 4.4: 반품 요청(경로 A) — 신청자가 본인 결제완료·수령확인 건에 반품 요청 ──
+// 상태만 PURCHASED|RECEIVED → RETURN_REQUESTED 로 전이(관리자 확정 대기). 잔액 무변동
+// (복원은 오직 관리자 확정 시점 — D1). 사유 메모 필수, 증빙 사진은 선택(0장 허용 — D4).
+// 사진 저장은 트랜잭션 밖, 실패 시 cleanupStored 보상(4.3 동형). 본인·상태는 where 동시 가드.
+
+export type RequestReturnState = {
+  ok: boolean;
+  message?: string;
+};
+
+const ReturnRequestInput = z.object({
+  requestId: z.string().trim().min(1, "신청 식별자가 필요합니다."),
+  reason: z
+    .string()
+    .trim()
+    .min(1, "반품 사유를 입력해 주세요.")
+    .max(500, "반품 사유는 500자 이내로 입력해 주세요."),
+});
+
+export async function requestPurchaseReturn(
+  _prev: RequestReturnState,
+  formData: FormData,
+): Promise<RequestReturnState> {
+  // 1) 권한 가드 — 본인 신청만(상태·본인은 4에서 where 로 동시 확인).
+  const user = await requireUser();
+
+  // 2) Zod 입력 검증(사유 필수). 사진은 선택 — 별도 처리.
+  const parsed = ReturnRequestInput.safeParse({
+    requestId: formData.get("requestId") ?? "",
+    reason: formData.get("reason") ?? "",
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "입력값을 확인해 주세요.",
+    };
+  }
+  const { requestId, reason } = parsed.data;
+
+  // 3) 반품 증빙 사진(선택, D4) — File 이며 내용이 있는 것만. 0장 허용.
+  const photos = formData
+    .getAll("returnPhoto")
+    .filter((f): f is File => f instanceof File && f.size > 0);
+
+  // 4) 시각·월(KST) — 사진 저장 경로·returnRequestedAt 의 단일 기준.
+  const now = new Date();
+  const yearMonth = toYearMonthKst(now);
+
+  // 5) 대상 신청 검증 — 본인·결제완료/수령확인인지 where 로 한 번에(권한·상태·race 동시 가드).
+  const target = await prisma.purchaseRequest.findFirst({
+    where: {
+      id: requestId,
+      requesterId: user.id,
+      status: { in: ["PURCHASED", "RECEIVED"] },
+    },
+    select: { id: true },
+  });
+  if (!target) {
+    return {
+      ok: false,
+      message: "본인의 결제완료·수령확인 신청만 반품 요청할 수 있습니다.",
+    };
+  }
+
+  // 6) 사진 저장(트랜잭션 밖, AC8) — 있을 때만. 실패 시 저장분 정리.
+  const stored: StoredFile[] = [];
+  try {
+    for (const photo of photos) {
+      stored.push(await saveImage(photo, { yearMonth }));
+    }
+  } catch (error) {
+    await cleanupStored(stored);
+    const message =
+      error instanceof Error
+        ? error.message
+        : "반품 사진 저장 중 오류가 발생했습니다.";
+    return { ok: false, message };
+  }
+
+  // 7) 트랜잭션 — 상태 전이(race 가드) + 반품 사진마다 RETURN 첨부. 잔액 무변동(원장 미기록).
+  try {
+    await prisma.$transaction(async (tx) => {
+      const moved = await tx.purchaseRequest.updateMany({
+        where: { id: requestId, status: { in: ["PURCHASED", "RECEIVED"] } }, // race 가드
+        data: {
+          status: "RETURN_REQUESTED",
+          returnReason: reason,
+          returnRequestedAt: now,
+        },
+      });
+      if (moved.count === 0) throw new Error("RETURN_REQUEST_RACE");
+      for (const s of stored) {
+        await tx.attachment.create({
+          data: {
+            requestId,
+            expenseId: null,
+            batchId: null,
+            type: "RETURN",
+            filePath: s.filePath,
+            originalName: s.originalName,
+            mimeType: s.mimeType,
+            sizeBytes: s.sizeBytes,
+          },
+        });
+      }
+    });
+
+    revalidatePath("/purchases");
+    return {
+      ok: true,
+      message: "반품 요청을 접수했습니다. 관리자 확정 후 잔액이 복원됩니다.",
+    };
+  } catch (error) {
+    await cleanupStored(stored);
+    console.error("[requestPurchaseReturn] 트랜잭션 실패:", error);
+    const isRace =
+      error instanceof Error && error.message === "RETURN_REQUEST_RACE";
+    return {
+      ok: false,
+      message: isRace
+        ? "이미 처리되었거나 반품 요청할 수 없는 신청입니다. 새로고침 후 다시 시도해 주세요."
+        : "반품 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+    };
+  }
+}

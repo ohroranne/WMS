@@ -10,6 +10,7 @@ export type PurchaseRequestStatus =
   | "BATCHED"
   | "PURCHASED"
   | "RECEIVED"
+  | "RETURN_REQUESTED"
   | "CANCELLED"
   | "RETURNED";
 
@@ -18,6 +19,7 @@ export const PURCHASE_STATUS_LABEL: Record<PurchaseRequestStatus, string> = {
   BATCHED: "취합됨",
   PURCHASED: "결제완료",
   RECEIVED: "수령확인",
+  RETURN_REQUESTED: "반품요청",
   CANCELLED: "취소됨",
   RETURNED: "반품됨",
 };
@@ -32,4 +34,22 @@ export function isCancellablePurchase(status: PurchaseRequestStatus): boolean {
 // REQUESTED/BATCHED(결제 전)·RECEIVED(이미 수령)·CANCELLED/RETURNED(종단)는 불가.
 export function isReceivablePurchase(status: PurchaseRequestStatus): boolean {
   return status === "PURCHASED";
+}
+
+// Story 4.4 — 반품 흐름 상태 판정(인라인 status 비교 금지).
+// 신청자 반품 요청 진입: 결제완료·수령확인만.
+export function canEmployeeRequestReturn(status: PurchaseRequestStatus): boolean {
+  return status === "PURCHASED" || status === "RECEIVED";
+}
+// 관리자 반품 확정(→RETURNED·잔액 복원): 단독(PURCHASED|RECEIVED) 또는 요청 확정(RETURN_REQUESTED).
+export function canAdminFinalizeReturn(status: PurchaseRequestStatus): boolean {
+  return (
+    status === "PURCHASED" ||
+    status === "RECEIVED" ||
+    status === "RETURN_REQUESTED"
+  );
+}
+// 관리자 반품 요청 반려(→원 상태 복귀): 요청 대기 건만.
+export function canAdminRejectReturn(status: PurchaseRequestStatus): boolean {
+  return status === "RETURN_REQUESTED";
 }

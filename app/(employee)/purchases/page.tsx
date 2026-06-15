@@ -40,6 +40,9 @@ export default async function PurchasesPage() {
       createdAt: true,
       batchId: true,
       receivedAt: true,
+      returnReason: true,
+      returnRequestedAt: true,
+      returnedAt: true,
     },
   });
 
@@ -107,11 +110,66 @@ export default async function PurchasesPage() {
     photosByRequest.set(a.requestId, arr);
   }
 
+  // Story 4.4: 반품 요청/확정 신청의 반품 증빙 사진(RETURN) — 목록 썸네일용.
+  const returnIds = requests
+    .filter(
+      (r) => r.status === "RETURN_REQUESTED" || r.status === "RETURNED",
+    )
+    .map((r) => r.id);
+  const returnAttachments = returnIds.length
+    ? await prisma.attachment.findMany({
+        where: { requestId: { in: returnIds }, type: "RETURN" },
+        select: { id: true, requestId: true },
+      })
+    : [];
+  const returnPhotosByRequest = new Map<string, { id: string }[]>();
+  for (const a of returnAttachments) {
+    if (!a.requestId) continue;
+    const arr = returnPhotosByRequest.get(a.requestId) ?? [];
+    arr.push({ id: a.id });
+    returnPhotosByRequest.set(a.requestId, arr);
+  }
+
+  // Story 4.4: 반품 확정(RETURNED) 신청의 복원/소멸 금액 — REFUND 합·EXPIRE 절댓값 합.
+  // 순 복원액 = refundKrw − expiredKrw 를 목록에 표시(사용자 혼동 방지).
+  const returnedIds = requests
+    .filter((r) => r.status === "RETURNED")
+    .map((r) => r.id);
+  const refundExpireRows = returnedIds.length
+    ? await prisma.personalLedger.findMany({
+        where: {
+          userId: user.id,
+          type: { in: ["REFUND", "EXPIRE"] },
+          relatedRequestId: { in: returnedIds },
+        },
+        select: { relatedRequestId: true, type: true, amount: true },
+      })
+    : [];
+  const refundByRequest = new Map<string, number>();
+  const expiredByRequest = new Map<string, number>();
+  for (const row of refundExpireRows) {
+    if (!row.relatedRequestId) continue;
+    if (row.type === "REFUND") {
+      refundByRequest.set(
+        row.relatedRequestId,
+        (refundByRequest.get(row.relatedRequestId) ?? 0) + row.amount,
+      );
+    } else if (row.type === "EXPIRE") {
+      expiredByRequest.set(
+        row.relatedRequestId,
+        (expiredByRequest.get(row.relatedRequestId) ?? 0) + Math.abs(row.amount),
+      );
+    }
+  }
+
   const items: PurchaseRequestRow[] = requests.map((r) => ({
     ...r,
     paidAmount: paidByRequest.get(r.id) ?? null,
     receipts: r.batchId ? receiptsByBatch.get(r.batchId) ?? [] : [],
     productPhotos: photosByRequest.get(r.id) ?? [],
+    returnPhotos: returnPhotosByRequest.get(r.id) ?? [],
+    refundKrw: refundByRequest.get(r.id) ?? null,
+    expiredKrw: expiredByRequest.get(r.id) ?? null,
   }));
 
   // Story 4.3: 결제완료(PURCHASED) 신청은 수령 확인 후보. 묶음 폼 1개로 목록 위에 렌더.
