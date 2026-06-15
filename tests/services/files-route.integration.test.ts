@@ -146,7 +146,33 @@ async function seed() {
   });
   await writeStored("2026-06/batch.jpg");
 
-  return { owner, other, admin, personalAtt, dinnerAtt, batchAtt };
+  // Story 4.3: 수령 물품 사진(requestId, PRODUCT) — 개인 증빙 → 본인·관리자만.
+  const purchaseRequest = await prisma.purchaseRequest.create({
+    data: {
+      requesterId: owner.id,
+      itemUrl: "https://example.com/item",
+      quantity: 1,
+      estimatedAmount: 5000,
+      reservedAmount: 5000,
+      status: "RECEIVED",
+      receivedAt: new Date("2026-06-15T12:00:00+09:00"),
+    },
+  });
+  const productAtt = await prisma.attachment.create({
+    data: {
+      requestId: purchaseRequest.id,
+      expenseId: null,
+      batchId: null,
+      type: "PRODUCT",
+      filePath: "2026-06/product.jpg",
+      originalName: "product.jpg",
+      mimeType: "image/jpeg",
+      sizeBytes: 3,
+    },
+  });
+  await writeStored("2026-06/product.jpg");
+
+  return { owner, other, admin, personalAtt, dinnerAtt, batchAtt, productAtt };
 }
 
 function login(user: { id: string; role?: string }) {
@@ -203,5 +229,34 @@ describe("Story 4.2 — /api/files/[id] 권한 분기 (실 PostgreSQL)", () => {
     login({ id: "x", role: "EMPLOYEE" });
     const res = await call("nonexistent-id");
     expect(res.status).toBe(404);
+  });
+
+  // Story 4.3 (AC9) — 물품 실물 사진(requestId, 개인 증빙)은 본인·관리자만.
+  it("물품 사진 → 본인(신청자) 200", async () => {
+    const { owner, productAtt } = await seed();
+    login(owner);
+    const res = await call(productAtt.id);
+    expect(res.status).toBe(200);
+  });
+
+  it("물품 사진 → 타인 직원 403 (개인 증빙 유출 방지)", async () => {
+    const { other, productAtt } = await seed();
+    login(other);
+    const res = await call(productAtt.id);
+    expect(res.status).toBe(403);
+  });
+
+  it("물품 사진 → 관리자 200", async () => {
+    const { admin, productAtt } = await seed();
+    login({ id: admin.id, role: "ADMIN" });
+    const res = await call(productAtt.id);
+    expect(res.status).toBe(200);
+  });
+
+  it("물품 사진 → 비로그인 401", async () => {
+    const { productAtt } = await seed();
+    authMock.mockResolvedValue(null);
+    const res = await call(productAtt.id);
+    expect(res.status).toBe(401);
   });
 });

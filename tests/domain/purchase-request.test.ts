@@ -4,6 +4,7 @@ import {
   PURCHASE_MAX_QUANTITY,
   PURCHASE_STATUS_LABEL,
   isCancellablePurchase,
+  isReceivablePurchase,
   type PurchaseRequestStatus,
 } from "@/lib/domain/purchase-request";
 
@@ -28,6 +29,19 @@ describe("isCancellablePurchase — 결제 전(REQUESTED)만 취소 가능 (AC10
     for (const status of ALL_STATUSES) {
       if (status === "REQUESTED") continue;
       expect(isCancellablePurchase(status)).toBe(false);
+    }
+  });
+});
+
+describe("isReceivablePurchase — 결제완료(PURCHASED)만 수령 확인 가능 (Story 4.3 AC1·5)", () => {
+  it("PURCHASED → true", () => {
+    expect(isReceivablePurchase("PURCHASED")).toBe(true);
+  });
+
+  it("PURCHASED 외 5개 상태 → 모두 false", () => {
+    for (const status of ALL_STATUSES) {
+      if (status === "PURCHASED") continue;
+      expect(isReceivablePurchase(status)).toBe(false);
     }
   });
 });

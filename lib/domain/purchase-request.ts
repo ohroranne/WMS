@@ -27,3 +27,9 @@ export const PURCHASE_STATUS_LABEL: Record<PurchaseRequestStatus, string> = {
 export function isCancellablePurchase(status: PurchaseRequestStatus): boolean {
   return status === "REQUESTED";
 }
+
+// Story 4.3 범위: 결제완료(PURCHASED)만 신청자가 수령 확인 가능 → RECEIVED.
+// REQUESTED/BATCHED(결제 전)·RECEIVED(이미 수령)·CANCELLED/RETURNED(종단)는 불가.
+export function isReceivablePurchase(status: PurchaseRequestStatus): boolean {
+  return status === "PURCHASED";
+}

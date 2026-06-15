@@ -105,6 +105,7 @@ model Attachment {
   expenseId    String?        // Story 4.2: 배치 영수증은 null (배치 결제엔 Expense 없음)
   expense      Expense?       @relation(fields: [expenseId], references: [id])
   batchId      String?        // Story 4.2: 배치 영수증이면 PurchaseBatch.id (soft pointer)
+  requestId    String?        // Story 4.3: 수령 물품 사진이면 PurchaseRequest.id (soft pointer)
   type         AttachmentType
   filePath     String // UPLOAD_DIR 하위 상대 경로 ("2026-06/<cuid>.jpg")
   originalName String
@@ -114,6 +115,7 @@ model Attachment {
 
   @@index([expenseId])
   @@index([batchId])
+  @@index([requestId])
 }
 
 // relatedExpenseId / relatedRequestId 는 의도적으로 FK 제약 없는 soft pointer.
@@ -239,6 +241,7 @@ model PurchaseRequest {
   reservedAmount  Int // 본 스토리: = estimatedAmount
   status          PurchaseStatus @default(REQUESTED)
   batchId         String? // Story 4.2 에서 사용, 4.1 은 null
+  receivedAt      DateTime? // Story 4.3: 수령 확인 시각(KST). 미수령은 null.
   createdAt       DateTime       @default(now())
 
   @@index([requesterId]) // N-2: 본인 신청 목록 조회(where requesterId) 빈발

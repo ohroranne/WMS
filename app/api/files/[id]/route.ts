@@ -39,12 +39,33 @@ export async function GET(
       });
     }
 
-    // 이론상 없음(expenseId·batchId 둘 다 null) — 방어적으로 404.
-    if (attachment.batchId == null && attachment.expense == null) {
+    // 이론상 없음(expenseId·batchId·requestId 모두 null) — 방어적으로 404.
+    if (
+      attachment.batchId == null &&
+      attachment.expense == null &&
+      attachment.requestId == null
+    ) {
       return new NextResponse("파일을 찾을 수 없습니다.", {
         status: 404,
         headers: PRIVATE_HEADERS,
       });
+    }
+
+    // Story 4.3: 물품 실물 사진(requestId 채워짐)은 개인 증빙 → 본인(신청자) 또는 관리자만.
+    //   배치 영수증(batchId, 전 직원 조회)과 다른 분기. expense 첨부와도 독립.
+    if (attachment.requestId != null) {
+      const request = await prisma.purchaseRequest.findUnique({
+        where: { id: attachment.requestId },
+        select: { requesterId: true },
+      });
+      const isOwner = request?.requesterId === session.user.id;
+      const isAdmin = session.user.role === "ADMIN";
+      if (!isOwner && !isAdmin) {
+        return new NextResponse("권한이 없습니다.", {
+          status: 403,
+          headers: PRIVATE_HEADERS,
+        });
+      }
     }
 
     // Story 4.2: 배치 영수증(batchId 채워짐)은 로그인한 전 직원이 조회 가능.

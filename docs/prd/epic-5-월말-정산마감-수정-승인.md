@@ -42,3 +42,25 @@ so that 마감 후 내역이 바뀌지 않아 정산 신뢰가 유지된다.
 2. 마감된 월의 사용 내역은 등록·수정·삭제(요청 포함)가 차단된다.
 3. 마감 전 누락·미해결 건이 있으면 경고한다.
 4. 마감 상태가 화면에 명확히 표시되며, 필요 시 관리자가 마감을 해제할 수 있다.
+
+---
+
+## 인계 메모 — Epic 4(온라인 구매)에서 넘어온 논의 (SM·PO 검토용)
+
+> 작성: 2026-06-15, Story 4.3(수령 확인) 구현/사용자 검증 중 합의된 내용. **이 절은 확정 AC가 아니라 Epic 5 설계 시 함께 검토할 입력**이다. SM 스토리 드래프트·PO 검증 때 5.2(정산 대시보드)와 중복/연계를 정리할 것.
+
+### 배경
+- Story 4.2/4.3 으로 관리자 화면(`/admin/purchase-batches`)에 **구매 취합 배치별 처리 이력**이 생겼다: 처리일시·상태(PAID/CARRIED_OVER)·총액·메모·**영수증**·(4.3) **수령 물품 사진 썸네일**. 직원 `/purchases` 목록과 함께 **월별 그룹** 표시.
+- 처리 이력 조회 범위는 임의 건수 상한 대신 **증빙 보관 연한(5년, 국세기본법·NFR4)** 기준으로 결정했다. 현재 구현: `closedAt >= now-5년` 전체를 월별로 표시(폭주 방지 안전 상한 2000건). 상수 `HISTORY_RETENTION_YEARS=5` ([app/(admin)/admin/purchase-batches/page.tsx](../../app/(admin)/admin/purchase-batches/page.tsx)).
+
+### Epic 5 에서 통합 검토할 항목
+1. **기간·직원·카테고리 필터 / 검색의 단일화.** 5.2 정산 대시보드 AC4(직원·카테고리·기간 필터)와, 관리자가 요청한 **"구매 처리 이력의 정교한 기간·직원별 조회"** 를 한 곳에서 풀지 결정. 지금은 월별 스크롤(보관기간 전체)만 제공 — Epic 5 에서 필터 UI 를 줄지, 정산 대시보드가 그 통로가 될지 **소유권을 명확히**(중복 구현 방지).
+2. **정산 대시보드 ↔ 구매 처리 이력 연계.** 5.2 AC5(누락·중복 항목에서 해당 내역으로 이동)에 **온라인 구매 배치/신청**도 포함할지. 예: 정산 화면에서 특정 직원의 그 달 온라인 구매 결제·수령 내역(영수증·물품사진)으로 바로 점프.
+3. **누락 탐지에 수령 미확인 포함(5.2 AC2 확장 후보).** 결제완료(PURCHASED)인데 **수령 확인(RECEIVED) 안 된 건**, 또는 물품 사진 누락을 "누락 건"으로 표시할지. (4.3 에서 물품 사진은 수령 시 필수라, 미수령 = 물품 증빙 공백.)
+4. **마감(5.3)과 온라인 구매 상태의 관계.** 마감된 월에 그 달 결제된 구매의 **수령 확인(PURCHASED→RECEIVED)·미수령/반품(Story 4.4)** 을 허용할지 차단할지. 수령은 잔액 무변동이라 마감 후에도 허용 여지가 있으나, 반품(잔액 복원)은 마감과 충돌 가능 — 정책 결정 필요.
+5. **조회 성능·범위.** 5년 전체 + 직원/기간 필터가 들어가면 인덱스(`PurchaseBatch.closedAt`, `PurchaseRequest.batchId/requesterId/status`) 점검. 현재 8명 규모엔 무리 없으나 필터 도입 시 확인.
+
+### 관련 산출물
+- 화면: [app/(admin)/admin/purchase-batches/page.tsx](../../app/(admin)/admin/purchase-batches/page.tsx), [components/admin/purchase-batches/PurchaseBatchHistory.tsx](../../components/admin/purchase-batches/PurchaseBatchHistory.tsx)
+- 파일 권한: [app/api/files/[id]/route.ts](../../app/api/files/[id]/route.ts) (배치 영수증=전직원, 물품 사진=본인/관리자)
+- 참고 스토리: [docs/stories/4.2.story.md](../stories/4.2.story.md), [docs/stories/4.3.story.md](../stories/4.3.story.md), 미수령·반품은 **Story 4.4**(분리됨).

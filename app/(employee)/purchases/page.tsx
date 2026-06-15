@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { AppHeader } from "@/components/nav/AppHeader";
 import { PersonalBalanceCard } from "@/components/expenses/PersonalBalanceCard";
 import { PurchaseRequestForm } from "@/components/purchases/PurchaseRequestForm";
+import { ReceiptConfirmForm } from "@/components/purchases/ReceiptConfirmForm";
 import {
   MyPurchaseRequestsList,
   type PurchaseRequestRow,
@@ -38,6 +39,7 @@ export default async function PurchasesPage() {
       status: true,
       createdAt: true,
       batchId: true,
+      receivedAt: true,
     },
   });
 
@@ -60,12 +62,16 @@ export default async function PurchasesPage() {
     }
   }
 
-  // Story 4.2: 결제완료 신청의 배치 영수증 — 본인이 실제 결제 증빙을 직접 확인할 수 있게
-  // 목록에 "영수증 보기" 링크를 단다(/api/files 는 로그인 직원 조회 허용).
+  // Story 4.2: 결제완료·수령확인 신청의 배치 영수증 — 본인이 실제 결제 증빙을 직접 확인할 수
+  // 있게 목록에 "영수증 보기" 링크를 단다(/api/files 는 로그인 직원 조회 허용).
+  // Story 4.3: RECEIVED 행도 batchId 가 유지되므로 영수증 링크를 계속 노출(상태 조건에 RECEIVED 포함).
   const batchIds = [
     ...new Set(
       requests
-        .filter((r) => r.status === "PURCHASED" && r.batchId)
+        .filter(
+          (r) =>
+            (r.status === "PURCHASED" || r.status === "RECEIVED") && r.batchId,
+        )
         .map((r) => r.batchId as string),
     ),
   ];
@@ -83,11 +89,39 @@ export default async function PurchasesPage() {
     receiptsByBatch.set(a.batchId, arr);
   }
 
+  // Story 4.3: 수령확인(RECEIVED) 신청의 물품 실물 사진(PRODUCT) — 목록에 "물품 사진 보기" 링크.
+  const receivedIds = requests
+    .filter((r) => r.status === "RECEIVED")
+    .map((r) => r.id);
+  const productAttachments = receivedIds.length
+    ? await prisma.attachment.findMany({
+        where: { requestId: { in: receivedIds }, type: "PRODUCT" },
+        select: { id: true, requestId: true },
+      })
+    : [];
+  const photosByRequest = new Map<string, { id: string }[]>();
+  for (const a of productAttachments) {
+    if (!a.requestId) continue;
+    const arr = photosByRequest.get(a.requestId) ?? [];
+    arr.push({ id: a.id });
+    photosByRequest.set(a.requestId, arr);
+  }
+
   const items: PurchaseRequestRow[] = requests.map((r) => ({
     ...r,
     paidAmount: paidByRequest.get(r.id) ?? null,
     receipts: r.batchId ? receiptsByBatch.get(r.batchId) ?? [] : [],
+    productPhotos: photosByRequest.get(r.id) ?? [],
   }));
+
+  // Story 4.3: 결제완료(PURCHASED) 신청은 수령 확인 후보. 묶음 폼 1개로 목록 위에 렌더.
+  const purchasedCandidates = requests
+    .filter((r) => r.status === "PURCHASED")
+    .map((r) => ({
+      id: r.id,
+      itemUrl: r.itemUrl,
+      estimatedAmount: r.estimatedAmount,
+    }));
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
@@ -98,8 +132,9 @@ export default async function PurchasesPage() {
           온라인 구매 신청
         </h2>
         <p className="mt-1 text-sm text-gray-600">
-          개인 간식비로 온라인 구매를 신청하면 경영지원이 대행 결제합니다. 신청
-          금액은 잔액에서 예약(보류)되며, 취소하면 즉시 복원됩니다.
+          개인 간식비로 온라인 구매를 신청하면 경영지원이 대행 결제합니다.
+          <br />
+          신청 금액은 잔액에서 예약(보류)되며, 취소하면 즉시 복원됩니다.
         </p>
 
         <div className="mt-6 flex flex-col gap-3 sm:gap-4">
@@ -115,10 +150,39 @@ export default async function PurchasesPage() {
 
         <section className="mt-8">
           <h3 className="text-base font-semibold text-brand-navy">새 구매 신청</h3>
+          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+            <p className="font-semibold">[냉장·냉동 식품 안내]</p>
+            <p className="mt-1">
+              냉장·냉동 식품은 신청자 본인 책임으로 수령·보관 부탁드립니다.
+              <br />
+              부득이한 경우 동료에게 부탁하여 처리해 주시기 바랍니다.
+            </p>
+            <p className="mt-1">
+              ※ 냉장·냉동 식품은 보관 상태에 따라 안전 문제가 발생할 수 있어 각별한
+              주의가 필요합니다.
+              <br />
+              관련 문제가 반복적으로 발생할 경우, 향후 운영지침이 변경될 수 있습니다.
+            </p>
+          </div>
           <div className="mt-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
             <PurchaseRequestForm availableBalanceKrw={balance.balanceKrw} />
           </div>
         </section>
+
+        {purchasedCandidates.length > 0 ? (
+          <section className="mt-8">
+            <h3 className="text-base font-semibold text-brand-navy">수령 확인</h3>
+            <p className="mt-1 text-xs text-gray-500">
+              결제 완료된 구매 물품을 받으면 물품 실물 사진을 첨부해 수령을
+              확인해 주세요.
+              <br />
+              같이 배송된 여러 건은 함께 선택해 한 번에 수령 확인할 수 있습니다.
+            </p>
+            <div className="mt-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+              <ReceiptConfirmForm candidates={purchasedCandidates} />
+            </div>
+          </section>
+        ) : null}
 
         <section className="mt-8">
           <h3 className="text-base font-semibold text-brand-navy">내 신청 목록</h3>

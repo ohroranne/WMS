@@ -1,5 +1,6 @@
 "use server";
 
+import { promises as fs } from "node:fs";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
@@ -15,6 +16,7 @@ import {
   isCancellablePurchase,
   type PurchaseRequestStatus,
 } from "@/lib/domain/purchase-request";
+import { saveImage, getAbsolutePath, type StoredFile } from "@/lib/files";
 
 // ─── Story 4.1: 온라인 구매 신청 — 잔액 사전 체크·예약(RESERVE)·취소 복원 ──
 // 신청 = PurchaseRequest 생성 + PersonalLedger RESERVE(−) 를 한 트랜잭션으로 기록.
@@ -250,6 +252,154 @@ export async function cancelPurchaseRequest(
       message: isCancelRace
         ? "이미 취소되었거나 처리 중인 신청입니다."
         : "취소에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+    };
+  }
+}
+
+// ─── Story 4.3: 수령 확인 — 묶음 수령 + 물품 실물 사진(필수) + 보관 책임 확인 ──
+// 결제완료(PURCHASED) 신청을 신청자 본인이 RECEIVED 로 전이. 같이 배송된 여러 신청을
+// 한 번에 선택해 모아 찍은 공용 사진(1장+)을 올리면 선택한 모든 신청에 같은 사진이
+// PRODUCT 첨부로 연결된다(D3). 잔액은 건드리지 않는다(이미 4.2 SPEND 확정 차감 — D5).
+// 사진 저장은 트랜잭션 밖(락 최소화), 실패 시 cleanupStored 보상(4.2 동형).
+
+export type ConfirmReceiptState = {
+  ok: boolean;
+  message?: string;
+};
+
+// 저장된 물품 사진 best-effort 정리(트랜잭션 실패 시 고아 파일 방지 — 4.2 payPurchaseBatch 동형).
+async function cleanupStored(stored: readonly StoredFile[]): Promise<void> {
+  for (const s of stored) {
+    try {
+      await fs.unlink(getAbsolutePath(s.filePath));
+    } catch {
+      /* 정리 실패는 무시 (운영 모니터링 후속) */
+    }
+  }
+}
+
+const ReceiptInput = z.object({
+  requestIds: z
+    .array(z.string().trim().min(1))
+    .min(1, "수령 확인할 신청을 1건 이상 선택해 주세요."),
+  // 수령·보관 책임 확인 — 체크 없으면 수령 확인 불가(D4 운영 안내).
+  acknowledged: z.literal(true, {
+    errorMap: () => ({ message: "수령·보관 책임 확인에 동의해 주세요." }),
+  }),
+});
+
+export async function confirmPurchaseReceipt(
+  _prev: ConfirmReceiptState,
+  formData: FormData,
+): Promise<ConfirmReceiptState> {
+  // 1) 권한 가드 — 본인 신청만(상태·본인은 5에서 where 로 동시 확인).
+  const user = await requireUser();
+
+  // 2) requestIds JSON 파싱 → 중복 제거(같은 id 중복 시 5의 개수 일치 가드 오판 방지) → Zod.
+  let idsRaw: unknown;
+  try {
+    idsRaw = JSON.parse(String(formData.get("requestIds") ?? "[]"));
+  } catch {
+    return { ok: false, message: "신청 목록 형식이 올바르지 않습니다." };
+  }
+  const ackRaw = String(formData.get("acknowledged") ?? "");
+  const parsed = ReceiptInput.safeParse({
+    requestIds: Array.isArray(idsRaw)
+      ? [...new Set(idsRaw.map((v) => String(v)))]
+      : idsRaw,
+    acknowledged: ackRaw === "on" || ackRaw === "true",
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "입력값을 확인해 주세요.",
+    };
+  }
+  const { requestIds } = parsed.data;
+
+  // 3) 물품 실물 사진(필수, D3) — File 이며 내용이 있는 것만. 0장이면 거부(1장+ 허용 — 묶음 공용 사진).
+  const photos = formData
+    .getAll("product")
+    .filter((f): f is File => f instanceof File && f.size > 0);
+  if (photos.length === 0) {
+    return {
+      ok: false,
+      message: "구매한 물품 실물 사진을 최소 1장 첨부해 주세요.",
+    };
+  }
+
+  // 4) 시각·월(KST) — 사진 저장 경로·receivedAt 의 단일 기준.
+  const now = new Date();
+  const yearMonth = toYearMonthKst(now);
+
+  // 5) 대상 신청 검증 — 본인·결제완료(PURCHASED)인지 where 로 한 번에(권한·상태·race 동시 가드).
+  const targets = await prisma.purchaseRequest.findMany({
+    where: { id: { in: requestIds }, requesterId: user.id, status: "PURCHASED" },
+    select: { id: true },
+  });
+  if (targets.length !== requestIds.length) {
+    return {
+      ok: false,
+      message:
+        "본인의 결제 완료 신청만 수령 확인할 수 있습니다. 새로고침 후 다시 시도해 주세요.",
+    };
+  }
+
+  // 6) 사진 저장(트랜잭션 밖, AC8) — DB 락 시간 최소화. 실패 시 저장분 정리.
+  const stored: StoredFile[] = [];
+  try {
+    for (const photo of photos) {
+      stored.push(await saveImage(photo, { yearMonth }));
+    }
+  } catch (error) {
+    await cleanupStored(stored);
+    const message =
+      error instanceof Error
+        ? error.message
+        : "물품 사진 저장 중 오류가 발생했습니다.";
+    return { ok: false, message };
+  }
+
+  // 7) 트랜잭션(AC6) — 신청별 상태 전이(race 가드) + 신청×사진마다 PRODUCT 첨부.
+  //    한 신청이라도 count===0(이미 수령확인·취소·반품)이면 throw → 전체 롤백(부분 수령·고아 사진 방지).
+  try {
+    await prisma.$transaction(async (tx) => {
+      for (const id of requestIds) {
+        const moved = await tx.purchaseRequest.updateMany({
+          where: { id, status: "PURCHASED" }, // race 가드(본인은 5에서 확인)
+          data: { status: "RECEIVED", receivedAt: now },
+        });
+        if (moved.count === 0) throw new Error("RECEIVE_RACE");
+        for (const s of stored) {
+          await tx.attachment.create({
+            data: {
+              requestId: id,
+              expenseId: null,
+              batchId: null,
+              type: "PRODUCT",
+              filePath: s.filePath,
+              originalName: s.originalName,
+              mimeType: s.mimeType,
+              sizeBytes: s.sizeBytes,
+            },
+          });
+        }
+      }
+    });
+
+    revalidatePath("/purchases");
+    return { ok: true, message: "수령을 확인했습니다." };
+  } catch (error) {
+    // 보상 — 트랜잭션 실패 시 저장된 사진은 고아 파일. best-effort 삭제.
+    await cleanupStored(stored);
+    console.error("[confirmPurchaseReceipt] 트랜잭션 실패:", error);
+    const isRace =
+      error instanceof Error && error.message === "RECEIVE_RACE";
+    return {
+      ok: false,
+      message: isRace
+        ? "이미 수령 확인되었거나 처리할 수 없는 신청이 포함되어 있습니다. 새로고침 후 다시 시도해 주세요."
+        : "수령 확인에 실패했습니다. 잠시 후 다시 시도해 주세요.",
     };
   }
 }

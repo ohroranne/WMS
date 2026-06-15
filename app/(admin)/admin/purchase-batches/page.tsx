@@ -62,9 +62,18 @@ export default async function PurchaseBatchesPage() {
   const pendingTotal = groups.reduce((s, g) => s + g.subtotalEstimated, 0);
 
   // 3) 과거 배치 이력 + 배치 영수증(soft pointer 라 별도 조회 후 묶음).
+  //    조회 범위는 건수 상한이 아니라 보관 연한 기준 — 영수증·물품 사진 5년 보관 의무
+  //    (국세기본법, NFR4)에 맞춰 최근 5년 내 처리 이력을 모두 보여준다(월별 그룹).
+  //    take 는 폭주 방지용 안전 상한(8명·주간 취합 5년 ≈ 260건이라 실제로는 닿지 않음).
+  const HISTORY_RETENTION_YEARS = 5;
+  const historyCutoff = new Date();
+  historyCutoff.setFullYear(
+    historyCutoff.getFullYear() - HISTORY_RETENTION_YEARS,
+  );
   const batches = await prisma.purchaseBatch.findMany({
+    where: { closedAt: { gte: historyCutoff } },
     orderBy: { closedAt: "desc" },
-    take: 50,
+    take: 2000,
     select: {
       id: true,
       closedAt: true,
@@ -87,6 +96,58 @@ export default async function PurchaseBatchesPage() {
     arr.push({ id: a.id, originalName: a.originalName });
     receiptsByBatch.set(a.batchId, arr);
   }
+
+  // Story 4.3: 배치에 속한 수령확인(RECEIVED) 신청의 물품 실물 사진 — 관리자가 처리 이력에서
+  // 신청자·품목별로 확인할 수 있게 묶는다(물품 사진 = requestId, 관리자 조회 허용).
+  const batchRequests = await prisma.purchaseRequest.findMany({
+    where: { batchId: { in: batches.map((b) => b.id) }, status: "RECEIVED" },
+    select: {
+      id: true,
+      batchId: true,
+      itemUrl: true,
+      requester: { select: { name: true } },
+    },
+  });
+  const productAtt = batchRequests.length
+    ? await prisma.attachment.findMany({
+        where: {
+          requestId: { in: batchRequests.map((r) => r.id) },
+          type: "PRODUCT",
+        },
+        select: { id: true, requestId: true },
+      })
+    : [];
+  const photosByRequest = new Map<string, { id: string }[]>();
+  for (const a of productAtt) {
+    if (!a.requestId) continue;
+    const arr = photosByRequest.get(a.requestId) ?? [];
+    arr.push({ id: a.id });
+    photosByRequest.set(a.requestId, arr);
+  }
+  const hostOf = (url: string): string => {
+    try {
+      return new URL(url).host;
+    } catch {
+      return url;
+    }
+  };
+  const productsByBatch = new Map<
+    string,
+    { requestId: string; label: string; photos: { id: string }[] }[]
+  >();
+  for (const r of batchRequests) {
+    if (!r.batchId) continue;
+    const photos = photosByRequest.get(r.id) ?? [];
+    if (photos.length === 0) continue;
+    const arr = productsByBatch.get(r.batchId) ?? [];
+    arr.push({
+      requestId: r.id,
+      label: `${r.requester.name} · ${hostOf(r.itemUrl)}`,
+      photos,
+    });
+    productsByBatch.set(r.batchId, arr);
+  }
+
   const history: BatchHistoryItem[] = batches.map((b) => ({
     id: b.id,
     closedAt: b.closedAt,
@@ -94,6 +155,7 @@ export default async function PurchaseBatchesPage() {
     totalAmount: b.totalAmount,
     note: b.note,
     receipts: receiptsByBatch.get(b.id) ?? [],
+    products: productsByBatch.get(b.id) ?? [],
   }));
 
   return (
@@ -154,6 +216,9 @@ export default async function PurchaseBatchesPage() {
         {/* 이력 */}
         <section className="mt-10">
           <h3 className="text-lg font-semibold text-brand-navy">처리 이력</h3>
+          <p className="mt-1 text-xs text-gray-500">
+            증빙 보관 기준(5년) 내의 처리 이력을 월별로 모두 표시합니다.
+          </p>
           <PurchaseBatchHistory batches={history} />
         </section>
       </main>

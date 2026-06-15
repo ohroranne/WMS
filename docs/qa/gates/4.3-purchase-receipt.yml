@@ -1,0 +1,53 @@
+schema: 1
+story: "4.3"
+story_title: "수령 확인 (물품 실물 사진 · 냉장/냉동 보관 안내)"
+gate: PASS
+status_reason: "수령 확인 정합성(본인+상태 동시 가드·묶음 다건 단일 트랜잭션·일부 race 시 전체 롤백·사진 트랜잭션 밖 저장+보상·잔액 무변동 D5)이 단위/통합으로 락됨. 리뷰 중 유일한 자동 미커버였던 /api/files 물품 사진 권한 분기(AC9, 개인 증빙 유출 위험)를 통합 테스트 4케이스로 신설해 갭 해소. 자동 검증 전부 통과(lint 0 / tsc 0 / 단위 163 / 통합 44). 남은 DOC-001 은 nice-to-have(File List 누락 보정, dev)."
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-15T12:05:00+09:00"
+
+top_issues:
+  - id: "DOC-001"
+    severity: low
+    summary: "Dev Agent Record의 File List에 사용자 요청으로 추가된 관리자 물품 사진 열람 경로 2개 파일(app/(admin)/admin/purchase-batches/page.tsx, components/admin/purchase-batches/PurchaseBatchHistory.tsx)이 누락됨. Completion Notes에는 기록되어 있으나 File List 본문 미반영 — 문서 정합 보정 필요(비차단)."
+    suggested_owner: dev
+    refs: ["docs/stories/4.3.story.md"]
+
+waiver: { active: false }
+
+quality_score: 100
+expires: "2026-06-29T12:05:00+09:00"
+
+evidence:
+  tests_reviewed: 19 # 단위 8(purchase-request) + 통합 7(purchase-receipt) + 통합 4(files-route requestId 분기, 리뷰 중 신설)
+  risks_identified: 1 # DOC-001 File List 누락(low, nice-to-have)
+  trace:
+    ac_covered: [1, 2, 3, 4]
+    ac_gaps: []
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: "confirmPurchaseReceipt 첫 줄 requireUser + (employee) 레이아웃 가드, 입력은 서버 경계 Zod 재검증(requestIds JSON·acknowledged literal(true)). 권한·상태·race를 findMany(where: id in, requesterId=본인, status=PURCHASED) 개수 일치로 동시 차단(타인·수령불가 상태 포함 시 전체 거부). 물품 사진은 개인 증빙 → /api/files 에 requestId 분기(본인·관리자만)를 추가하고, 리뷰 중 통합 테스트 4케이스(본인 200·타인 403·관리자 200·비로그인 401)로 락 — authz 무테스트 해소. 사진 경로 탈출은 getAbsolutePath 재사용으로 차단."
+  performance:
+    status: PASS
+    notes: "8인 규모. Attachment.requestId @@index 신설, 물품 사진 묶음 조회는 requestId in 배치 1쿼리(N+1 없음). 사진 저장은 트랜잭션 밖에서 수행해 DB 락 시간 최소화. 묶음 수령은 신청×사진 조합만큼 Attachment.create(8인 규모 무해)."
+  reliability:
+    status: PASS
+    notes: "묶음 수령 전체가 단일 prisma.$transaction — 신청별 updateMany(where status=PURCHASED, count===0 throw RECEIVE_RACE)로 부분 수령 방지, 한 건이라도 이미 처리되면 전체 롤백. 트랜잭션 실패 시 저장 사진 best-effort cleanupStored 보상(고아 파일 방지). 통합 케이스 5·6·7에서 전체 롤백·PRODUCT 0행 확인. requestIds는 [...new Set()] 정규화로 중복 가드 오판 방지."
+  maintainability:
+    status: PASS
+    notes: "상태 전이 판정을 순수 도메인 isReceivablePurchase(Prisma 비의존)로 분리·단위 6상태 락. 4.1 취소·4.2 결제의 updateMany count 가드·사진 보상 패턴 재사용(새 패턴 발명 없음). 잔액 무변동(D5)을 통합 케이스 1·2에서 computePersonalBalance 전후 동일로 회귀 가드. 스키마는 nullable 컬럼 추가 1건(기존 행 무손실)."
+
+recommendations:
+  immediate: []
+  resolved:
+    - action: "[해소] /api/files/[id] 물품 사진(requestId) 권한 분기 통합 테스트 4케이스 신설(AC9, 본인 200·타인 403·관리자 200·비로그인 401)."
+      refs: ["tests/services/files-route.integration.test.ts"]
+  future:
+    - action: "Dev Agent Record File List에 관리자 물품 사진 열람 경로 2개 파일 추가(DOC-001)."
+      refs: ["docs/stories/4.3.story.md"]
+    - action: "반품·미수령(Epic AC2·잔액 복원·교차월 한도·관리자 2단계 확정)은 D1에 따라 Story 4.4 범위 — 본 스토리 제외."
+      refs: ["docs/stories/4.3.story.md"]
+    - action: "마감 월(MonthlyClose) 가드는 Epic 5 도착 시 수령 확인 포함 전 경로에 적용(현재 개인 등록·4.1·4.2 와 동일하게 합의된 TODO 부채)."
+      refs: ["app/(employee)/purchases/actions.ts"]
