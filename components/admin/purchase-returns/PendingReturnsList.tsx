@@ -39,7 +39,13 @@ function formatKstDateTime(d: Date): string {
 
 // Story 4.4 — 반품 요청 대기(경로 A) 목록(관리자·클라이언트). 각 행에 확정·반려 폼.
 // 확정은 잔액 복원(되돌리기 어려움)이라 인라인 2차 확인을 거친다(D1 2단계 보장).
-export function PendingReturnsList({ items }: { items: PendingReturnItem[] }) {
+export function PendingReturnsList({
+  items,
+  highlightId,
+}: {
+  items: PendingReturnItem[];
+  highlightId?: string;
+}) {
   if (items.length === 0) {
     return (
       <p className="mt-3 rounded-lg bg-gray-50 px-4 py-6 text-center text-sm text-gray-500">
@@ -50,13 +56,23 @@ export function PendingReturnsList({ items }: { items: PendingReturnItem[] }) {
   return (
     <ul className="mt-3 flex flex-col gap-3">
       {items.map((item) => (
-        <PendingReturnRow key={item.id} item={item} />
+        <PendingReturnRow
+          key={item.id}
+          item={item}
+          highlighted={item.id === highlightId}
+        />
       ))}
     </ul>
   );
 }
 
-function PendingReturnRow({ item }: { item: PendingReturnItem }) {
+function PendingReturnRow({
+  item,
+  highlighted,
+}: {
+  item: PendingReturnItem;
+  highlighted?: boolean;
+}) {
   const [finalizeState, finalizeAction] = useActionState(
     finalizePurchaseReturn,
     { ok: false } as FinalizeReturnState,
@@ -68,7 +84,12 @@ function PendingReturnRow({ item }: { item: PendingReturnItem }) {
   const [showReject, setShowReject] = useState(false);
 
   return (
-    <li className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+    <li
+      {...(highlighted ? { id: "target-return" } : {})}
+      className={`rounded-lg border bg-white p-4 shadow-sm ${
+        highlighted ? "border-brand-navy ring-2 ring-brand-cyan/40" : "border-gray-200"
+      }`}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-sm font-semibold text-brand-navy">
           {item.requesterName}

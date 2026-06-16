@@ -12,37 +12,45 @@ const ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif,.jfif";
 export type ReturnCandidate = {
   id: string;
   requesterName: string;
-  itemUrl: string;
+  itemName: string | null;
+  quantity: number;
   paidAmount: number | null;
   statusLabel: string;
 };
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-}
 
 // Story 4.4 — 관리자 단독 반품 폼(경로 B). 신청자 요청 없이 결제완료·수령확인 후보를
 // 골라 사유(필수)·증빙(선택)을 입력하고 인라인 2차 확인 후 finalizePurchaseReturn.
 export function AdminReturnForm({
   candidates,
+  initialSelectedId,
 }: {
   candidates: ReturnCandidate[];
+  initialSelectedId?: string;
 }) {
   const [state, formAction] = useActionState(finalizePurchaseReturn, {
     ok: false,
   } as FinalizeReturnState);
-  const [selectedId, setSelectedId] = useState("");
+  // 딥링크(구매 현황의 "반품 처리")로 들어오면 해당 후보를 미리 선택한다.
+  const [selectedId, setSelectedId] = useState(
+    initialSelectedId && candidates.some((c) => c.id === initialSelectedId)
+      ? initialSelectedId
+      : "",
+  );
   const [reason, setReason] = useState("");
   const [confirming, setConfirming] = useState(false);
 
   const canConfirm = selectedId !== "" && reason.trim().length >= 1;
 
   return (
-    <form action={formAction} className="mt-3 flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+    <form
+      id="admin-return-form"
+      action={formAction}
+      className={`mt-3 flex flex-col gap-3 rounded-lg border bg-white p-4 shadow-sm ${
+        selectedId && selectedId === initialSelectedId
+          ? "border-brand-navy ring-2 ring-brand-cyan/40"
+          : "border-gray-200"
+      }`}
+    >
       <input type="hidden" name="requestId" value={selectedId} />
 
       {state.message ? (
@@ -69,7 +77,8 @@ export function AdminReturnForm({
           <option value="">— 후보를 선택하세요 —</option>
           {candidates.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.requesterName} · {hostOf(c.itemUrl)} ·{" "}
+              {c.requesterName} · {c.itemName ?? "(품목명 없음)"} ·{" "}
+              {c.quantity.toLocaleString("ko-KR")}개 ·{" "}
               {c.paidAmount != null
                 ? `${c.paidAmount.toLocaleString("ko-KR")}원`
                 : "금액 미상"}{" "}
