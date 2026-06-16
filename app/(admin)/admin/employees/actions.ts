@@ -11,9 +11,11 @@ import { isAllowedCompanyEmail, normalizeEmail } from "@/lib/domain/email";
 import {
   canChangeOwnSensitiveField,
   canDeactivateOrDemote,
+  canDeleteUser,
 } from "@/lib/domain/employee-guard";
 import { generateTempPassword } from "@/lib/domain/password";
 import { getHireMonthInfoKst, prorateOnHire } from "@/lib/domain/prorate";
+import { deleteUserCascade } from "@/lib/services/user-delete-service";
 
 // 관리자의 직원 등록/재발급 서버 액션.
 // 공통 규칙(코딩 표준):
@@ -401,4 +403,78 @@ export async function updateEmployee(input: {
     ok: true,
     message: `직원 정보가 수정되었습니다.${recalcNotice ?? ""}`,
   };
+}
+
+// ─── 계정 영구 삭제 ──────────────────────────────────────────────
+// 퇴사(INACTIVE)는 기록을 보존한 채 비활성화만 하지만, 삭제는 계정과 관련 데이터를
+// 영구히 지운다(되돌릴 수 없음). 잘못 만든 계정·테스트 계정 정리가 주 용도.
+// 정책(사용자 결정): 잔액·정산 기록이 있어도 경고 후 강제 삭제 허용 — 경고·확인은 UI 담당,
+// 여기서는 잠금 위험(본인·마지막 활성 관리자)만 가드로 막고 cascade 서비스를 호출한다.
+
+export type DeleteEmployeeState = {
+  ok: boolean;
+  message?: string;
+};
+
+export async function deleteEmployee(userId: string): Promise<DeleteEmployeeState> {
+  // 1) 권한 가드(첫 줄)
+  const actor = await requireRole("ADMIN");
+
+  if (!userId || typeof userId !== "string") {
+    return { ok: false, message: "대상 사용자가 지정되지 않았습니다." };
+  }
+
+  // 2) 대상 조회
+  const target = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, name: true, role: true },
+  });
+  if (!target) {
+    return { ok: false, message: "대상 직원을 찾을 수 없습니다." };
+  }
+
+  // 3) 잠금 위험 가드 — 마지막 활성 관리자 보호용 카운트는 대상이 ADMIN 일 때만 의미가 있다.
+  const otherActiveAdminCount =
+    target.role === "ADMIN"
+      ? await prisma.user.count({
+          where: { role: "ADMIN", status: "ACTIVE", id: { not: userId } },
+        })
+      : 0; // EMPLOYEE 면 가드가 카운트를 보지 않으므로 0 으로 충분.
+  const guard = canDeleteUser({
+    actorId: actor.id,
+    targetUserId: userId,
+    targetRole: target.role,
+    otherActiveAdminCount,
+  });
+  if (!guard.ok) {
+    return { ok: false, message: guard.message };
+  }
+
+  // 4) cascade 삭제(트랜잭션 + 파일 정리)
+  try {
+    const deleted = await deleteUserCascade(userId);
+    revalidatePath("/admin/employees");
+
+    // 무엇이 함께 지워졌는지 간단 요약(0 인 항목은 생략).
+    const parts: string[] = [];
+    if (deleted.personalLedger > 0) parts.push(`잔액기록 ${deleted.personalLedger}건`);
+    if (deleted.purchaseRequests > 0) parts.push(`구매신청 ${deleted.purchaseRequests}건`);
+    if (deleted.expenses > 0) parts.push(`사용내역 ${deleted.expenses}건`);
+    if (deleted.attachments > 0) parts.push(`첨부 ${deleted.attachments}건`);
+    const detail = parts.length > 0 ? ` (함께 삭제: ${parts.join(", ")})` : "";
+
+    return {
+      ok: true,
+      message: `${target.name}님의 계정을 삭제했습니다.${detail}`,
+    };
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      // 삭제 직전 대상이 사라진 동시성 — 트랜잭션 자동 롤백.
+      return { ok: false, message: "대상 직원을 찾을 수 없습니다." };
+    }
+    throw error;
+  }
 }

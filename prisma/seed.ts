@@ -13,9 +13,10 @@ const prisma = new PrismaClient();
 const INITIAL_PASSWORD = "decasight1234"; // 최초 로그인용 임시 비밀번호
 
 // 시드 계정 목록. 이메일은 소문자로 저장(로그인 조회와 일관성 — 1.2 QA 권고).
+// 운영에서는 관리자 1개만 시드한다. 직원 계정은 관리자 화면(직원 관리)에서 등록한다.
+// (과거의 employee@decasight.com 등 테스트 계정은 제거 — 재시드로 되살아나지 않게)
 const SEED_USERS: { email: string; name: string; role: Role }[] = [
   { email: "admin@decasight.com", name: "관리자", role: "ADMIN" },
-  { email: "employee@decasight.com", name: "직원", role: "EMPLOYEE" },
 ];
 
 async function main() {

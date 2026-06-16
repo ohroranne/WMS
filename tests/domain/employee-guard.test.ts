@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   canChangeOwnSensitiveField,
   canDeactivateOrDemote,
+  canDeleteUser,
 } from "@/lib/domain/employee-guard";
 
 describe("canChangeOwnSensitiveField — 본인 보호 (AC5)", () => {
@@ -126,6 +127,55 @@ describe("canDeactivateOrDemote — 마지막 ACTIVE 관리자 보호 (AC5)", ()
         targetCurrentRole: "ADMIN",
         targetCurrentStatus: "ACTIVE",
         change: { role: "ADMIN", status: "ACTIVE" },
+        otherActiveAdminCount: 0,
+      }),
+    ).toEqual({ ok: true });
+  });
+});
+
+describe("canDeleteUser — 계정 영구 삭제 가드", () => {
+  const ME = "u-admin-1";
+  const OTHER = "u-other";
+
+  it("본인 계정 삭제 시도는 차단된다(한국어 메시지)", () => {
+    const r = canDeleteUser({
+      actorId: ME,
+      targetUserId: ME,
+      targetRole: "ADMIN",
+      otherActiveAdminCount: 5,
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toContain("본인 계정은 삭제할 수 없습니다");
+  });
+
+  it("마지막 활성 관리자(본인 외 ACTIVE 관리자 0명) 삭제는 차단된다", () => {
+    const r = canDeleteUser({
+      actorId: ME,
+      targetUserId: OTHER,
+      targetRole: "ADMIN",
+      otherActiveAdminCount: 0,
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toContain("마지막 활성 관리자");
+  });
+
+  it("본인 외 ACTIVE 관리자가 있으면 다른 관리자 삭제는 통과", () => {
+    expect(
+      canDeleteUser({
+        actorId: ME,
+        targetUserId: OTHER,
+        targetRole: "ADMIN",
+        otherActiveAdminCount: 1,
+      }),
+    ).toEqual({ ok: true });
+  });
+
+  it("대상이 EMPLOYEE 면 관리자 수와 무관하게 삭제 통과", () => {
+    expect(
+      canDeleteUser({
+        actorId: ME,
+        targetUserId: OTHER,
+        targetRole: "EMPLOYEE",
         otherActiveAdminCount: 0,
       }),
     ).toEqual({ ok: true });

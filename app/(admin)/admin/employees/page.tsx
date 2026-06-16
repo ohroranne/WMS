@@ -11,6 +11,8 @@ export default async function EmployeesPage() {
   const user = await requireRole("ADMIN");
 
   // 1.5: 입사일·재직 상태 컬럼 포함. 정렬은 1.4와 동일(관리자 먼저 → 이름순).
+  // _count: 삭제 시 함께 사라질 데이터가 있는지(경고 강도 결정용). 입사 자동지급
+  // (INITIAL_PRORATE) 1건만 있는 신규 계정은 "실 활동 없음"으로 본다(personalLedger>1 기준).
   const employees = await prisma.user.findMany({
     select: {
       id: true,
@@ -19,6 +21,15 @@ export default async function EmployeesPage() {
       role: true,
       hireDate: true,
       status: true,
+      _count: {
+        select: {
+          expenses: true,
+          personalLedger: true,
+          purchaseRequests: true,
+          attendedDinners: true,
+          editRequestsMade: true,
+        },
+      },
     },
     orderBy: [{ role: "asc" }, { name: "asc" }],
   });
@@ -78,6 +89,13 @@ export default async function EmployeesPage() {
                   hireDate={emp.hireDate}
                   status={emp.status}
                   currentUserId={user.id}
+                  hasRecords={
+                    emp._count.expenses > 0 ||
+                    emp._count.purchaseRequests > 0 ||
+                    emp._count.attendedDinners > 0 ||
+                    emp._count.editRequestsMade > 0 ||
+                    emp._count.personalLedger > 1
+                  }
                 />
               ))}
             </ul>

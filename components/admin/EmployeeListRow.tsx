@@ -2,8 +2,10 @@
 
 import { useState, useTransition } from "react";
 import {
+  deleteEmployee,
   resetPassword,
   updateEmployee,
+  type DeleteEmployeeState,
   type ResetPasswordResult,
   type UpdateEmployeeState,
 } from "@/app/(admin)/admin/employees/actions";
@@ -16,6 +18,8 @@ type Props = {
   hireDate: Date;
   status: "ACTIVE" | "INACTIVE";
   currentUserId: string;
+  // 삭제 시 함께 사라질 데이터(잔액·구매·정산 기록)가 있는지 — 경고 강도 결정용.
+  hasRecords: boolean;
 };
 
 // 입사일을 KST 기준 YYYY-MM-DD 로 변환한다.
@@ -41,6 +45,7 @@ export function EmployeeListRow({
   hireDate,
   status,
   currentUserId,
+  hasRecords,
 }: Props) {
   const isSelf = currentUserId === id;
   const hireYmd = kstYmd(hireDate);
@@ -49,6 +54,10 @@ export function EmployeeListRow({
   const [resetPending, startResetTransition] = useTransition();
   const [resetResult, setResetResult] = useState<ResetPasswordResult | null>(null);
   const [copied, setCopied] = useState(false);
+
+  // 삭제 상태
+  const [deletePending, startDeleteTransition] = useTransition();
+  const [deleteResult, setDeleteResult] = useState<DeleteEmployeeState | null>(null);
 
   // 편집 상태(1.5 추가)
   const [editing, setEditing] = useState(false);
@@ -69,6 +78,23 @@ export function EmployeeListRow({
       const r = await resetPassword(id);
       setResetResult(r);
       setCopied(false);
+    });
+  }
+
+  function onDelete() {
+    // 데이터 보유 여부에 따라 경고 강도를 달리한다(둘 다 영구 삭제 — 되돌릴 수 없음).
+    const message = hasRecords
+      ? `⚠️ ${name}님 계정에는 잔액기록·구매신청 등 데이터가 있습니다.\n\n` +
+        `계정과 함께 이 데이터(정산 내역 포함)가 모두 영구 삭제되며 되돌릴 수 없습니다.\n` +
+        `(계속 근무하지 않는 직원이라면 '삭제' 대신 '수정 → 퇴사'를 권장합니다 — 기록이 보존됩니다.)\n\n` +
+        `정말 삭제하시겠습니까?`
+      : `${name}(${email}) 계정을 삭제하시겠습니까?\n되돌릴 수 없습니다.`;
+    if (!window.confirm(message)) return;
+
+    startDeleteTransition(async () => {
+      const r = await deleteEmployee(id);
+      setDeleteResult(r);
+      // 성공 시 행은 revalidatePath 로 서버에서 사라진다(목록 재조회).
     });
   }
 
@@ -152,6 +178,17 @@ export function EmployeeListRow({
             >
               {resetPending ? "재발급 중…" : "비밀번호 재발급"}
             </button>
+            {/* 본인 계정은 삭제할 수 없으므로 버튼 자체를 숨긴다(서버에서도 가드). */}
+            {!isSelf ? (
+              <button
+                type="button"
+                onClick={onDelete}
+                disabled={deletePending}
+                className="rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {deletePending ? "삭제 중…" : "삭제"}
+              </button>
+            ) : null}
           </div>
         </div>
       ) : (
@@ -291,6 +328,13 @@ export function EmployeeListRow({
       {resetResult && !resetResult.ok && resetResult.message ? (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           {resetResult.message}
+        </p>
+      ) : null}
+
+      {/* 삭제 실패 메시지(성공 시엔 행이 사라지므로 표시할 필요 없음) */}
+      {deleteResult && !deleteResult.ok && deleteResult.message ? (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {deleteResult.message}
         </p>
       ) : null}
     </li>

@@ -26,6 +26,42 @@ export function canChangeOwnSensitiveField(
   return { ok: false, message };
 }
 
+// 계정 영구 삭제 가드 (관리자 직원 관리 화면).
+// 삭제는 되돌릴 수 없으므로 두 가지 잠금 위험만 순수 함수로 차단한다.
+//  1) 본인 계정 삭제 차단 — 로그인한 관리자가 자기 계정을 지워 스스로 잠기는 것 방지.
+//  2) 마지막 활성 관리자 삭제 차단 — 관리자가 ACTIVE 상태로 한 명도 안 남으면 시스템이
+//     영원히 잠긴다(아무도 직원·정산을 관리 못 함). 대상이 ADMIN 인데 본인 외 ACTIVE
+//     관리자가 0명이면 차단. (대상이 EMPLOYEE 면 잠금과 무관 → 무제한 통과.)
+// 데이터(잔액·정산 기록) 보유 여부는 여기서 보지 않는다 — "경고 후 강제 삭제" 정책상
+// 데이터가 있어도 삭제는 허용하되, 경고·확인은 UI(EmployeeListRow)가 담당한다.
+export function canDeleteUser(args: {
+  actorId: string;
+  targetUserId: string;
+  targetRole: Role;
+  otherActiveAdminCount: number;
+}): GuardResult {
+  const { actorId, targetUserId, targetRole, otherActiveAdminCount } = args;
+
+  // 1) 본인 계정 삭제 금지.
+  if (actorId === targetUserId) {
+    return {
+      ok: false,
+      message: "본인 계정은 삭제할 수 없습니다. 다른 관리자에게 요청하세요.",
+    };
+  }
+
+  // 2) 마지막 활성 관리자 삭제 금지(대상이 ADMIN 일 때만 검사).
+  if (targetRole === "ADMIN" && otherActiveAdminCount === 0) {
+    return {
+      ok: false,
+      message:
+        "마지막 활성 관리자는 삭제할 수 없습니다. 다른 관리자가 한 명 이상 ACTIVE 상태일 때만 삭제할 수 있습니다.",
+    };
+  }
+
+  return { ok: true };
+}
+
 // AC5 — 마지막 ACTIVE 관리자 보호.
 // 대상이 현재 ADMIN + ACTIVE 인데, 변경 결과가 그 상태를 깨뜨리는 경우
 // (= 역할이 EMPLOYEE 로 강등되거나 상태가 INACTIVE 가 되는 경우)에만 검사한다.
