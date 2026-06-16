@@ -11,13 +11,13 @@ export function AppHeader({ name, role }: { name: string; role: Role }) {
 
   return (
     <header className="bg-brand-navy text-white">
-      <div className="flex items-center justify-between px-5 py-4">
-        <h1 className="text-lg font-bold sm:text-xl">
+      <div className="flex items-center justify-between gap-3 px-5 py-4">
+        <h1 className="min-w-0 truncate text-lg font-bold sm:text-xl">
           자율운영비 관리 시스템
           <span className="ml-1 text-sm font-normal text-brand-cyan">(가칭)</span>
         </h1>
-        <div className="flex items-center gap-3">
-          <span className="hidden text-sm text-brand-cyan sm:inline">
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="whitespace-nowrap text-sm text-brand-cyan">
             {name}님 · {roleLabel}
           </span>
           <form action={logout}>
@@ -70,12 +70,12 @@ export function AppHeader({ name, role }: { name: string; role: Role }) {
             >
               수정·삭제 요청
             </Link>
-            <span
-              className="cursor-not-allowed whitespace-nowrap rounded px-3 py-1.5 text-white/40"
-              title="이후 단계에서 추가됩니다"
+            <Link
+              href="/admin/settlement"
+              className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
             >
-              월말 정산 (준비 중)
-            </span>
+              월말 정산
+            </Link>
           </>
         ) : (
           <>

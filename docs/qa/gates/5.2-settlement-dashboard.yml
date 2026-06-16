@@ -1,0 +1,59 @@
+schema: 1
+story: '5.2'
+story_title: '월말 정산 대시보드 (집계·비교·누락 표시)'
+gate: PASS
+status_reason: '5개 AC 전부 구현·테스트됐고 읽기 전용 정합성(ACTIVE 만 집계·합산만·원장 무변경)·계층 분리·권한 가드가 견고하다. 리뷰에서 식별한 낮은 심각도 3건(미사용 함수·필터 UX·침묵 절단)을 리뷰 단계에서 모두 해소했다.'
+reviewer: 'Quinn (Test Architect)'
+updated: '2026-06-16T13:40:00+09:00'
+
+# 리뷰에서 식별한 낮은 심각도 3건은 사용자 요청으로 리뷰 단계에서 직접 수정 완료(아래 모두 resolved).
+top_issues:
+  - id: 'UNUSED-APPLYFILTERS'
+    severity: low
+    status: resolved
+    summary: '미사용 도메인 함수 applyFilters/SettlementFilter 와 그 테스트를 제거하고, 필터는 서비스 Prisma where 에서 적용함을 주석으로 명시. 테스트-프로덕션 정합 확보.'
+    suggested_owner: dev
+    refs: ['lib/domain/settlement.ts', 'tests/domain/settlement.test.ts']
+  - id: 'CATEGORY-FILTER-ZEROES-EMPLOYEE-TABLE'
+    severity: low
+    status: resolved
+    summary: '카테고리 필터가 개인 간식비 외일 때 직원별 표를 전원 0원 대신 안내 문구로 대체(오해 방지).'
+    suggested_owner: dev
+    refs: ['app/(admin)/admin/settlement/page.tsx']
+  - id: 'SILENT-EXPENSE-CAP'
+    severity: low
+    status: resolved
+    summary: 'SettlementData.truncated 플래그(rows.length >= EXPENSE_SAFE_LIMIT) 추가 + 화면 경고 배너로 침묵 절단을 가시화.'
+    suggested_owner: dev
+    refs: ['lib/services/settlement-service.ts', 'app/(admin)/admin/settlement/page.tsx']
+
+waiver: { active: false }
+
+quality_score: 100
+expires: '2026-06-30T13:35:00+09:00'
+
+evidence:
+  tests_reviewed: 22
+  risks_identified: 3
+  trace:
+    ac_covered: [1, 2, 3, 4, 5]
+    ac_gaps: []
+  notes: 'AC1~AC4 는 도메인 단위 17 + 서비스 통합 8 로 커버. AC5(해당 내역 이동)는 서버 컴포넌트 링크라 자동 테스트 없이 수동 검증 가이드(Task 7)로 커버 — 읽기 전용 정적 링크라 적정.'
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: '페이지 첫 줄 requireRole("ADMIN") + 관리자 3중 방어(미들웨어+layout+requireRole). searchParams(ym/employee/category)를 화이트리스트(yearMonth 정규식·카테고리 enum·직원 명단 대조)로 검증 후 사용, 잘못된 값은 기본값 폴백. 읽기 전용이라 쓰기 권한·Zod 변경 검증 불필요. 증빙 파일 직접 노출 없음(count 만 사용).'
+  performance:
+    status: PASS
+    notes: 'Expense 조회 시 attachments/attendees/payer 를 단일 include 로 N+1 회피. 구매는 batch→request 2단 쿼리이나 월·8명 규모로 경미. orderBy paidAt + take 5000 안전 상한. 카테고리 필터 시 구매 조회 자체를 스킵.'
+  reliability:
+    status: PASS
+    notes: '읽기 전용 — 트랜잭션·재계산·race 없음. 잘못된 입력은 throw 대신 기본값 폴백, 모든 표·목록에 빈 상태 문구 제공. ACTIVE 만 집계(VOID/REFUNDED 제외)로 5.1 소프트 삭제와 정합.'
+  maintainability:
+    status: PASS
+    notes: 'domain(순수 판정·집계)·service(조회·매핑)·page+components(서버 컴포넌트, 클라이언트 JS 0) 계층 분리 일관. 라벨·이동 링크를 labels.ts 단일화로 중복 제거. 신규 마이그레이션 0. 리뷰 단계 정리 후 단위 14·통합 8 신규(전체 단위 213 그린), tsc 무오류·lint 무경고.'
+
+recommendations:
+  immediate: []
+  future: []  # 리뷰에서 식별한 3건 모두 리뷰 단계에서 해소 완료.
