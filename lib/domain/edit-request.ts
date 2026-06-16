@@ -35,6 +35,22 @@ export const EDITABLE_FIELD_LABEL: Record<EditableField, string> = {
   dinnerRound: "회식 회차",
 };
 
+// 카테고리별로 화면에 보여줄(=수정 가능한) 필드 목록과 순서.
+//  - 공통: 금액·결제일·매장·메모
+//  - 회식비(TEAM_DINNER): + 회식 회차
+//  - 공용 복지비(COMMON_WELFARE): + 품목
+// 직원 수정 폼·관리자 직접 수정 폼이 이 단일 규칙을 공유한다(중복 분기 제거 — 카테고리에 안 맞는
+// 칸을 숨겨 혼동을 줄인다). 정합성(예: 회식 회차는 회식비만)은 서버 validateProposedChanges 가 최종 검증.
+export function editableFieldsForCategory(
+  category: ExpenseCategoryValue,
+): EditableField[] {
+  const fields: EditableField[] = ["amount", "paidAt", "merchant"];
+  if (category === "COMMON_WELFARE") fields.push("items");
+  if (category === "TEAM_DINNER") fields.push("dinnerRound");
+  fields.push("memo");
+  return fields;
+}
+
 // EDIT 요청의 변경 제안. 보낸 필드만 채워지며(부분 수정), DELETE 요청은 null.
 export type ProposedChanges = {
   amount?: number;

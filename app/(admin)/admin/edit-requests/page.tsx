@@ -15,7 +15,14 @@ import {
   type PendingEditItem,
   type EditDiffRow,
 } from "@/components/admin/edit-requests/PendingEditRequestsList";
-import { AdminDirectExpenseForm } from "@/components/admin/edit-requests/AdminDirectExpenseForm";
+import {
+  AdminDirectExpenseForm,
+  type AdminTargetExpense,
+} from "@/components/admin/edit-requests/AdminDirectExpenseForm";
+import {
+  AdminExpensePicker,
+  type PickerExpense,
+} from "@/components/admin/edit-requests/AdminExpensePicker";
 
 export const dynamic = "force-dynamic";
 
@@ -80,9 +87,90 @@ function proposedValueOf(field: EditableField, p: ProposedChanges): string {
 // 관리자 수정·삭제 요청 검토 화면 (URL /admin/edit-requests, Story 5.1).
 //  - 접근 보호: 미들웨어(/admin/:path*) + (admin)/layout.tsx + requireRole = 3중 방어.
 //  - 섹션 A: 직원 수정·삭제 요청 대기(PENDING) → 승인/반려(원 내역·사유·diff 표시).
-//  - 섹션 B: 관리자 직접 수정·삭제(최소 UI, AC5). 본격 브라우징은 5.2 정산 대시보드 소유(D8).
-export default async function EditRequestsPage() {
+//  - 섹션 B: 관리자 직접 수정·삭제(AC5). 정산/내역 화면의 "수정·삭제" 링크로 들어오면
+//    ?expenseId= 로 대상 내역이 자동 지정된다(본격 브라우징은 5.2 정산 대시보드 소유, D8).
+export default async function EditRequestsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ expenseId?: string; employee?: string }>;
+}) {
   const user = await requireRole("ADMIN");
+  const sp = await searchParams;
+
+  // 대상 내역(?expenseId=) — ACTIVE 만 자동 지정. 없거나 이미 처리된 건은 notFound 안내.
+  let target: AdminTargetExpense | undefined;
+  let targetNotFound = false;
+  const requestedId = sp.expenseId?.trim();
+  if (requestedId) {
+    const e = await prisma.expense.findUnique({
+      where: { id: requestedId },
+      select: {
+        id: true,
+        category: true,
+        amount: true,
+        paidAt: true,
+        merchant: true,
+        items: true,
+        memo: true,
+        dinnerRound: true,
+        status: true,
+        payer: { select: { name: true } },
+      },
+    });
+    if (e && e.status === "ACTIVE") {
+      target = {
+        id: e.id,
+        category: e.category,
+        categoryLabel: CATEGORY_LABEL[e.category],
+        payerName: e.payer.name,
+        amount: e.amount,
+        paidAtYmd: toYmdKst(e.paidAt),
+        merchant: e.merchant,
+        items: e.items,
+        memo: e.memo,
+        dinnerRound: e.dinnerRound,
+      };
+    } else {
+      targetNotFound = true;
+    }
+  }
+
+  // 대상이 없으면 "직원 선택 → 내역 목록" 고르기 화면을 위한 데이터 조회.
+  let employees: { id: string; name: string }[] = [];
+  let pickerExpenses: PickerExpense[] = [];
+  let selectedEmployeeId: string | undefined;
+  if (!target) {
+    employees = await prisma.user.findMany({
+      where: { status: "ACTIVE" },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+    // 선택 직원은 명단 화이트리스트로 검증.
+    selectedEmployeeId = employees.some((e) => e.id === sp.employee)
+      ? sp.employee
+      : undefined;
+    if (selectedEmployeeId) {
+      const rows = await prisma.expense.findMany({
+        where: { payerId: selectedEmployeeId, status: "ACTIVE" },
+        orderBy: { paidAt: "desc" },
+        take: 100, // 최근 100건(8명·월 규모라 충분).
+        select: {
+          id: true,
+          category: true,
+          amount: true,
+          paidAt: true,
+          merchant: true,
+        },
+      });
+      pickerExpenses = rows.map((r) => ({
+        id: r.id,
+        category: r.category,
+        amount: r.amount,
+        paidAtYmd: toYmdKst(r.paidAt),
+        merchant: r.merchant,
+      }));
+    }
+  }
 
   const pending = await prisma.editRequest.findMany({
     where: { status: "PENDING" },
@@ -194,9 +282,21 @@ export default async function EditRequestsPage() {
           </h3>
           <p className="mt-1 text-xs text-gray-500">
             요청 없이도 관리자 권한으로 내역을 직접 수정·삭제할 수 있습니다(AC5).
+            직원을 골라 내역을 선택하거나, 월말 정산 화면의 “수정·삭제”로 들어옵니다.
           </p>
           <div className="mt-3">
-            <AdminDirectExpenseForm />
+            {target ? (
+              // 대상 지정됨 → 현재값이 채워진 수정·삭제 폼.
+              <AdminDirectExpenseForm key={target.id} target={target} />
+            ) : (
+              // 대상 고르기 → 직원 선택 후 그 직원의 내역 목록에서 선택.
+              <AdminExpensePicker
+                employees={employees}
+                selectedEmployeeId={selectedEmployeeId}
+                expenses={pickerExpenses}
+                notFound={targetNotFound}
+              />
+            )}
           </div>
         </section>
       </main>

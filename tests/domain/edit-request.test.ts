@@ -5,6 +5,7 @@ import {
   canAdminReview,
   requestTypeLabel,
   reviewStatusLabel,
+  editableFieldsForCategory,
   EDITABLE_FIELDS,
   MAX_EXPENSE_AMOUNT,
   type ExpenseSnapshot,
@@ -179,5 +180,44 @@ describe("라벨·상수", () => {
       "memo",
       "dinnerRound",
     ]);
+  });
+});
+
+describe("editableFieldsForCategory — 카테고리별 표시 필드", () => {
+  it("개인 간식비: 금액·결제일·매장·메모(회차·품목 없음)", () => {
+    expect(editableFieldsForCategory("PERSONAL_SNACK")).toEqual([
+      "amount",
+      "paidAt",
+      "merchant",
+      "memo",
+    ]);
+  });
+
+  it("회식비: 매장 뒤에 회식 회차가 들어가고 품목은 없다", () => {
+    expect(editableFieldsForCategory("TEAM_DINNER")).toEqual([
+      "amount",
+      "paidAt",
+      "merchant",
+      "dinnerRound",
+      "memo",
+    ]);
+  });
+
+  it("공용 복지비: 매장 뒤에 품목이 들어가고 회차는 없다", () => {
+    expect(editableFieldsForCategory("COMMON_WELFARE")).toEqual([
+      "amount",
+      "paidAt",
+      "merchant",
+      "items",
+      "memo",
+    ]);
+  });
+
+  it("어떤 카테고리든 메모는 항상 마지막, 모든 필드는 화이트리스트 안", () => {
+    for (const c of ["PERSONAL_SNACK", "TEAM_DINNER", "COMMON_WELFARE"] as const) {
+      const fields = editableFieldsForCategory(c);
+      expect(fields[fields.length - 1]).toBe("memo");
+      expect(fields.every((f) => EDITABLE_FIELDS.includes(f))).toBe(true);
+    }
   });
 });
