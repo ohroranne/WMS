@@ -52,11 +52,13 @@ async function createEmployeeWithGrant(grantKrw: number) {
 }
 
 function buildCreateFd(opts: {
+  itemName?: string;
   itemUrl?: string;
   quantity: string;
   estimatedAmount: string;
 }) {
   const fd = new FormData();
+  fd.set("itemName", opts.itemName ?? "테스트 품목");
   fd.set("itemUrl", opts.itemUrl ?? ITEM_URL);
   fd.set("quantity", opts.quantity);
   fd.set("estimatedAmount", opts.estimatedAmount);
@@ -89,13 +91,17 @@ describe("createPurchaseRequest / cancelPurchaseRequest — 실 PostgreSQL 예�
 
     const result = await createPurchaseRequest(
       { ok: false },
-      buildCreateFd({ quantity: "1", estimatedAmount: "5000" }),
+      buildCreateFd({
+        itemName: "엠오이칼 레몬 캔디",
+        quantity: "1",
+        estimatedAmount: "5000",
+      }),
     );
 
     expect(result.ok).toBe(true);
     expect(result.createdId).toBeTruthy();
 
-    // (a) PurchaseRequest 1건 — REQUESTED·예약액 5000.
+    // (a) PurchaseRequest 1건 — REQUESTED·예약액 5000·품목명 저장.
     const pr = await prisma.purchaseRequest.findUniqueOrThrow({
       where: { id: result.createdId! },
     });
@@ -103,6 +109,7 @@ describe("createPurchaseRequest / cancelPurchaseRequest — 실 PostgreSQL 예�
     expect(pr.reservedAmount).toBe(5_000);
     expect(pr.estimatedAmount).toBe(5_000);
     expect(pr.requesterId).toBe(user.id);
+    expect(pr.itemName).toBe("엠오이칼 레몬 캔디");
 
     // (b) RESERVE 원장 행 — amount -5000, relatedRequestId, 당월.
     const reserve = await prisma.personalLedger.findFirstOrThrow({

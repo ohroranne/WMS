@@ -242,6 +242,7 @@ model PurchaseRequest {
   id              String         @id @default(cuid())
   requesterId     String
   requester       User           @relation(fields: [requesterId], references: [id])
+  itemName        String? // 품목명(예: "엠오이칼 레몬 캔디"). 기존 신청엔 없어 nullable, 신규는 폼에서 필수.
   itemUrl         String
   quantity        Int
   estimatedAmount Int // 정수 KRW (Float 금지)

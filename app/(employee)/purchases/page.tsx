@@ -32,6 +32,7 @@ export default async function PurchasesPage() {
     take: 200,
     select: {
       id: true,
+      itemName: true,
       itemUrl: true,
       quantity: true,
       estimatedAmount: true,

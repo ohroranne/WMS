@@ -12,6 +12,7 @@ import { ReturnRequestForm } from "@/components/purchases/ReturnRequestForm";
 // Story 4.3: 신청일 기준 월별로 묶어 표시(누적돼도 스캔 쉽게) + 수령 물품 사진은 썸네일.
 export type PurchaseRequestRow = {
   id: string;
+  itemName?: string | null;
   itemUrl: string;
   quantity: number;
   estimatedAmount: number;
@@ -147,14 +148,19 @@ function RequestRow({ item }: { item: PurchaseRequestRow }) {
           >
             {PURCHASE_STATUS_LABEL[item.status]}
           </span>
+          {item.itemName ? (
+            <p className="mt-2 truncate text-sm font-semibold text-brand-navy" title={item.itemName}>
+              {item.itemName}
+            </p>
+          ) : null}
           <a
             href={item.itemUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-2 block truncate text-sm font-medium text-brand-blue hover:underline"
+            className={`block truncate text-brand-blue hover:underline ${item.itemName ? "mt-0.5 text-xs" : "mt-2 text-sm font-medium"}`}
             title={item.itemUrl}
           >
-            {hostOf(item.itemUrl)}
+            {item.itemName ? "구매 링크 보기" : hostOf(item.itemUrl)}
           </a>
           <p className="mt-1 text-xs text-gray-600">
             수량 {item.quantity.toLocaleString("ko-KR")}개 · 예상{" "}

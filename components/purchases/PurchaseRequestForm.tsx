@@ -76,14 +76,26 @@ export function PurchaseRequestForm({
         </p>
       ) : null}
 
-      <Field label="품목 링크" htmlFor="itemUrl" required>
+      <Field label="품목명" htmlFor="itemName" required>
+        <input
+          id="itemName"
+          name="itemName"
+          type="text"
+          required
+          maxLength={200}
+          placeholder="예: 엠오이칼 레몬 무가당 캔디"
+          className={inputCls}
+        />
+      </Field>
+
+      <Field label="구매 링크" htmlFor="itemUrl" required>
         <input
           id="itemUrl"
           name="itemUrl"
           type="url"
           required
           maxLength={2000}
-          placeholder="예: https://example.com/product/123"
+          placeholder="예: https://www.coupang.com/vp/products/..."
           className={inputCls}
         />
       </Field>

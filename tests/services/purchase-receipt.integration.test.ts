@@ -63,6 +63,7 @@ async function createEmployeeWithGrant(i: number) {
 async function createRequest(requester: { id: string }, estimated: number) {
   requireUserMock.mockResolvedValue({ id: requester.id, role: "EMPLOYEE" });
   const fd = new FormData();
+  fd.set("itemName", "테스트 품목");
   fd.set("itemUrl", "https://example.com/item");
   fd.set("quantity", "1");
   fd.set("estimatedAmount", String(estimated));

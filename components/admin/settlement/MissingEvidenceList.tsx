@@ -95,6 +95,9 @@ export function MissingEvidenceList({
                   <span className="font-medium text-brand-navy">
                     {p.requesterName}
                   </span>
+                  <span className="text-gray-700">
+                    {p.itemName ?? "(품목명 없음)"}
+                  </span>
                   <span className="text-gray-500">{p.paidYearMonth}</span>
                   <span className="text-gray-700">
                     {formatKrw(p.estimatedAmount)}

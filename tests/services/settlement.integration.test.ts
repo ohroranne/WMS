@@ -77,6 +77,7 @@ async function seedPurchase(opts: {
   status: PurchaseStatus;
   closedYmd: string; // 배치 결제일
   amount?: number;
+  itemName?: string;
 }) {
   const batch = await prisma.purchaseBatch.create({
     data: {
@@ -89,6 +90,7 @@ async function seedPurchase(opts: {
   return prisma.purchaseRequest.create({
     data: {
       requesterId: opts.requesterId,
+      itemName: opts.itemName ?? null,
       itemUrl: "https://example.com/item",
       quantity: 1,
       estimatedAmount: opts.amount ?? 30000,
@@ -126,7 +128,7 @@ async function seedStandard() {
   await seedExpense({ payerId: u1.id, category: "PERSONAL_SNACK", amount: 6000, ymd: "2026-05-20", yearMonth: "2026-05", receipts: 1 });
 
   // 온라인 구매: PURCHASED(수령 미확인) + RECEIVED(제외)
-  await seedPurchase({ requesterId: u1.id, status: "PURCHASED", closedYmd: "2026-06-15", amount: 30000 });
+  await seedPurchase({ requesterId: u1.id, status: "PURCHASED", closedYmd: "2026-06-15", amount: 30000, itemName: "엠오이칼 레몬 캔디" });
   await seedPurchase({ requesterId: u2.id, status: "RECEIVED", closedYmd: "2026-06-15", amount: 40000 });
 
   return { u1, u2, u3 };
@@ -181,6 +183,7 @@ describe("getSettlementData — 실 PostgreSQL 집계·누락·중복·필터 �
     expect(data.unreceivedPurchases).toHaveLength(1);
     expect(data.unreceivedPurchases[0]).toMatchObject({
       requesterName: "직원1",
+      itemName: "엠오이칼 레몬 캔디",
       estimatedAmount: 30000,
       paidYearMonth: "2026-06",
       reason: "수령 미확인",

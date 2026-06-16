@@ -41,6 +41,7 @@ export type SettlementExpense = {
 export type SettlementPurchase = {
   id: string;
   requesterName: string;
+  itemName: string | null; // 품목명(기존 신청은 없을 수 있어 null)
   itemUrl: string;
   quantity: number;
   estimatedAmount: number; // 정수 KRW
@@ -150,6 +151,7 @@ export function findMissingEvidence(
 export type UnreceivedPurchase = {
   purchaseRequestId: string;
   requesterName: string;
+  itemName: string | null; // 무슨 물품인지(내역보기 없이 식별). 기존 신청은 null.
   estimatedAmount: number;
   paidYearMonth: string;
   reason: string;
@@ -164,6 +166,7 @@ export function findUnreceivedPurchases(
     result.push({
       purchaseRequestId: p.id,
       requesterName: p.requesterName,
+      itemName: p.itemName,
       estimatedAmount: p.estimatedAmount,
       paidYearMonth: p.paidYearMonth,
       reason: "수령 미확인",

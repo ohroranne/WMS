@@ -37,12 +37,17 @@ export type CancelPurchaseRequestState = {
 
 // 서버 경계 입력 검증 (클라이언트 검증만 믿지 않는다).
 const CreateInput = z.object({
+  itemName: z
+    .string()
+    .trim()
+    .min(1, "품목명을 입력하세요.")
+    .max(200, "품목명은 200자 이내로 입력하세요."),
   itemUrl: z
     .string()
     .trim()
-    .min(1, "품목 링크를 입력하세요.")
-    .max(2000, "품목 링크는 2000자 이내로 입력하세요.")
-    .regex(/^https?:\/\/.+/i, "품목 링크는 http(s):// 로 시작하는 주소여야 합니다."),
+    .min(1, "구매 링크를 입력하세요.")
+    .max(2000, "구매 링크는 2000자 이내로 입력하세요.")
+    .regex(/^https?:\/\/.+/i, "구매 링크는 http(s):// 로 시작하는 주소여야 합니다."),
   quantity: z
     .string()
     .trim()
@@ -76,6 +81,7 @@ export async function createPurchaseRequest(
 
   // 2) Zod 입력 검증 (서버 경계 재검증).
   const parsed = CreateInput.safeParse({
+    itemName: formData.get("itemName") ?? "",
     itemUrl: formData.get("itemUrl") ?? "",
     quantity: formData.get("quantity") ?? "",
     estimatedAmount: formData.get("estimatedAmount") ?? "",
@@ -86,7 +92,7 @@ export async function createPurchaseRequest(
       message: parsed.error.issues[0]?.message ?? "입력값을 확인해 주세요.",
     };
   }
-  const { itemUrl, quantity, estimatedAmount } = parsed.data;
+  const { itemName, itemUrl, quantity, estimatedAmount } = parsed.data;
 
   // 3) yearMonth — 신청 시점 KST 월.
   const yearMonth = toYearMonthKst(new Date());
@@ -111,6 +117,7 @@ export async function createPurchaseRequest(
       const pr = await tx.purchaseRequest.create({
         data: {
           requesterId: user.id,
+          itemName,
           itemUrl,
           quantity,
           estimatedAmount,

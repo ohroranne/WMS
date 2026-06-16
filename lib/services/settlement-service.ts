@@ -137,6 +137,7 @@ export async function getSettlementData(
         },
         select: {
           id: true,
+          itemName: true,
           itemUrl: true,
           quantity: true,
           estimatedAmount: true,
@@ -148,6 +149,7 @@ export async function getSettlementData(
       const purchases: SettlementPurchase[] = prs.map((p) => ({
         id: p.id,
         requesterName: p.requester.name,
+        itemName: p.itemName,
         itemUrl: p.itemUrl,
         quantity: p.quantity,
         estimatedAmount: p.estimatedAmount,

@@ -33,6 +33,7 @@ function purchase(over: Partial<SettlementPurchase> = {}): SettlementPurchase {
   return {
     id: "p1",
     requesterName: "직원1",
+    itemName: "테스트 품목",
     itemUrl: "https://example.com/item",
     quantity: 1,
     estimatedAmount: 30000,
@@ -176,7 +177,7 @@ describe("findMissingEvidence", () => {
 describe("findUnreceivedPurchases", () => {
   it("PURCHASED 만 '수령 미확인'으로 표시하고 다른 상태는 제외한다", () => {
     const result = findUnreceivedPurchases([
-      purchase({ id: "a", status: "PURCHASED" }),
+      purchase({ id: "a", status: "PURCHASED", itemName: "몽쉘" }),
       purchase({ id: "b", status: "RECEIVED" }),
       purchase({ id: "c", status: "RETURNED" }),
       purchase({ id: "d", status: "CANCELLED" }),
@@ -186,6 +187,7 @@ describe("findUnreceivedPurchases", () => {
     expect(result[0]).toEqual({
       purchaseRequestId: "a",
       requesterName: "직원1",
+      itemName: "몽쉘",
       estimatedAmount: 30000,
       paidYearMonth: "2026-05",
       reason: "수령 미확인",
