@@ -86,9 +86,22 @@ npm run dev               # 개발 서버 실행 → http://localhost:3100
 docker compose up -d --build
 ```
 
-- 앱: http://localhost:3100
+- 앱(서버 본인 PC에서): http://localhost:3100
 - 중지: `docker compose down` (데이터는 보존됩니다)
 - 완전 초기화(데이터까지 삭제): `docker compose down -v`  ← 주의: DB 내용이 사라집니다
+
+### 다른 PC·폰에서 사내 IP나 도메인으로 접속하기
+
+사내 서버에 배포한 뒤에는 **같은 네트워크의 다른 PC나 폰**에서 서버의 IP 주소나 도메인으로 접속합니다. (서버 IP는 서버에서 `ipconfig` 로 확인)
+
+- 로그인 화면: **http://<사내IP-또는-도메인>:3100/login**
+  - 예) `http://192.168.0.10:3100/login`  또는  `http://welfare.사내도메인:3100/login`
+- 첫 화면(소개): **http://<사내IP-또는-도메인>:3100**
+- 서버·DB 상태 확인: **http://<사내IP-또는-도메인>:3100/api/health**
+
+> 접속 주소(localhost·IP·도메인 무엇이든)는 **고정해 둘 필요가 없습니다.** `.env` 의 `AUTH_TRUST_HOST=true` 덕분에
+> 로그인이 접속한 실제 주소를 자동으로 따라갑니다. 그래서 `AUTH_URL` 은 비워두었습니다.
+> (특정 주소로 고정하고 싶을 때만 `.env` 의 `AUTH_URL` 에 그 주소를 채우면 됩니다.)
 
 > 컨테이너 안에서는 DB 주소 host 가 `localhost` 가 아니라 compose 서비스명 `db` 입니다.
 > 이 값은 `docker-compose.yml` 이 자동으로 넣어주므로 따로 신경 쓰지 않아도 됩니다.
