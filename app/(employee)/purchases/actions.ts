@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { assertMonthOpen } from "@/lib/services/monthly-close-service";
 import { toYearMonthKst } from "@/lib/domain/expense";
 import {
   computePersonalBalance,
@@ -96,6 +98,14 @@ export async function createPurchaseRequest(
 
   // 3) yearMonth — 신청 시점 KST 월.
   const yearMonth = toYearMonthKst(new Date());
+
+  // 3.5) 마감 월 차단 (Story 5.3) — 예약(RESERVE)이 기록될 현재 월이 CLOSED 면 신청 불가.
+  try {
+    await assertMonthOpen(yearMonth);
+  } catch (e) {
+    if (e instanceof AppError) return { ok: false, message: e.message };
+    throw e;
+  }
 
   // 4) 사전 잔액 체크(AC2) — balanceKrw 는 기존 예약을 이미 차감한 값이라 다중 신청도 누적 반영(AC3).
   const preEntries = await prisma.personalLedger.findMany({
@@ -338,6 +348,9 @@ export async function confirmPurchaseReceipt(
   // 4) 시각·월(KST) — 사진 저장 경로·receivedAt 의 단일 기준.
   const now = new Date();
   const yearMonth = toYearMonthKst(now);
+
+  // 마감 월 가드 없음 — 의도적 예외(Story 5.3 AC3). 수령 확인(PURCHASED→RECEIVED)은
+  // 잔액(금액)을 바꾸지 않고 물품 사진 증빙만 보강하므로 마감 후에도 허용한다.
 
   // 5) 대상 신청 검증 — 본인·결제완료(PURCHASED)인지 where 로 한 번에(권한·상태·race 동시 가드).
   const targets = await prisma.purchaseRequest.findMany({

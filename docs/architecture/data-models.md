@@ -118,7 +118,8 @@ PRD 요구사항에서 도출한 핵심 엔티티(개념 모델)다. 프론트�
 **Purpose:** 정산 끝난 월을 잠금(FR15). 마감 월은 등록·수정·삭제 차단.
 
 **Key Attributes:**
-- id, yearMonth (고유), status: enum(OPEN, CLOSED), closedById?, closedAt?
+- id, yearMonth (고유), status: enum(OPEN, CLOSED; 행은 마감 시 생성되므로 기본 CLOSED), closedById?, closedAt?
+- 해제(reopen) 감사: reopenedById?, reopenedAt? (Story 5.3 AC6 — 마감 해제 시 누가·언제 기록), createdAt, updatedAt
 
 ## CronJobLog (자동 처리 실행 기록)
 

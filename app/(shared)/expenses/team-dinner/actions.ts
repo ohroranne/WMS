@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { assertMonthOpen } from "@/lib/services/monthly-close-service";
 import {
   ALLOWED_IMAGE_MIME,
   MAX_IMAGE_BYTES,
@@ -161,8 +163,13 @@ export async function createTeamDinnerExpense(
   // 6) yearMonth 계산 — 정산·마감의 단일 기준은 결제 일자다.
   const yearMonth = toYearMonthKst(parsedDate);
 
-  // 7) 마감 월 차단 — MonthlyClose 모델 도입 시 활성화.
-  // TODO(Epic 5): assertMonthOpen(yearMonth)
+  // 7) 마감 월 차단 (Story 5.3) — 결제월이 CLOSED 면 등록 불가.
+  try {
+    await assertMonthOpen(yearMonth);
+  } catch (e) {
+    if (e instanceof AppError) return { ok: false, message: e.message };
+    throw e;
+  }
 
   // 8) 직원 참석자 검증·이름 스냅샷 — ACTIVE 인원만 허용, 이름은 등록 시점 박제.
   let employeeAttendees: { userId: string; name: string }[] = [];

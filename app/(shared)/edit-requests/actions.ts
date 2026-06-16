@@ -5,6 +5,8 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { assertMonthOpen } from "@/lib/services/monthly-close-service";
 import { toYmdKst } from "@/lib/domain/expense";
 import {
   canEmployeeRequest,
@@ -129,8 +131,13 @@ export async function requestExpenseEdit(
     return { ok: false, message: guard.reason };
   }
 
-  // 5) 마감 월 차단 — MonthlyClose 모델 도입(Story 5.3) 시 활성화.
-  // TODO(Epic 5): assertMonthOpen(expense.yearMonth)
+  // 5) 마감 월 차단 (Story 5.3) — 원 내역의 월이 CLOSED 면 수정 요청 불가.
+  try {
+    await assertMonthOpen(expense.yearMonth);
+  } catch (e) {
+    if (e instanceof AppError) return { ok: false, message: e.message };
+    throw e;
+  }
 
   // 6) 변경 제안 수집·검증(금액 정수·교차월 차단·실변경 1개 이상).
   const proposed = buildProposed(formData);
@@ -226,8 +233,13 @@ export async function requestExpenseDelete(
     return { ok: false, message: guard.reason };
   }
 
-  // 5) 마감 월 차단 자리 — Story 5.3 도입 시 활성화.
-  // TODO(Epic 5): assertMonthOpen(expense.yearMonth)
+  // 5) 마감 월 차단 (Story 5.3) — 원 내역의 월이 CLOSED 면 삭제 요청 불가.
+  try {
+    await assertMonthOpen(expense.yearMonth);
+  } catch (e) {
+    if (e instanceof AppError) return { ok: false, message: e.message };
+    throw e;
+  }
 
   // 6) 중복 PENDING 차단.
   if (await hasPendingRequest(expenseId)) {

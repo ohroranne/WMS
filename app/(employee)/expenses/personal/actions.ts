@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { assertMonthOpen } from "@/lib/services/monthly-close-service";
 import {
   ALLOWED_IMAGE_MIME,
   MAX_IMAGE_BYTES,
@@ -117,8 +119,13 @@ export async function createPersonalExpense(
   // 5) yearMonth 계산 — 정산·마감의 단일 기준은 결제 일자다.
   const yearMonth = toYearMonthKst(parsedDate);
 
-  // 6) 마감 월 차단 — MonthlyClose 모델이 도입되면 활성화.
-  // TODO(Epic 5): assertMonthOpen(yearMonth) — MonthlyClose 모델 도입 후 활성화
+  // 6) 마감 월 차단 (Story 5.3) — 결제월이 CLOSED 면 등록 불가.
+  try {
+    await assertMonthOpen(yearMonth);
+  } catch (e) {
+    if (e instanceof AppError) return { ok: false, message: e.message };
+    throw e;
+  }
 
   // 7) 사진 디스크 저장은 트랜잭션 밖에서 먼저. DB 락을 짧게 유지.
   let stored;
@@ -373,8 +380,13 @@ export async function registerPersonalRefund(
     photoFile = photo;
   }
 
-  // 8) 마감 월 차단 — MonthlyClose 모델 도입 시 활성화.
-  // TODO(Epic 5): assertMonthOpen(expense.yearMonth)
+  // 8) 마감 월 차단 (Story 5.3) — 원 결제월이 CLOSED 면 환불 등록 불가.
+  try {
+    await assertMonthOpen(expense.yearMonth);
+  } catch (e) {
+    if (e instanceof AppError) return { ok: false, message: e.message };
+    throw e;
+  }
 
   // 9) 사진 디스크 저장은 트랜잭션 밖에서 — 원 결제 yearMonth 폴더에 저장
   let stored: Awaited<ReturnType<typeof saveImage>> | null = null;

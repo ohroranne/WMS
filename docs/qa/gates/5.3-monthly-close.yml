@@ -1,0 +1,45 @@
+schema: 1
+story: "5.3"
+story_title: "월 마감 (수정 잠금)"
+gate: PASS
+status_reason: "MonthlyClose 모델·assertMonthOpen 가드 11개 지점(차단 10·허용 1)이 전부 정확히 배치되고 통합 테스트 17건으로 6개 AC가 모두 검증됨. 잔여 항목은 모두 저위험 향후 개선 건."
+reviewer: "Quinn (Test Architect)"
+updated: "2026-06-16T16:45:00+09:00"
+
+top_issues: []
+waiver: { active: false }
+
+quality_score: 95
+expires: "2026-06-30T00:00:00+09:00"
+
+evidence:
+  tests_reviewed: 17
+  risks_identified: 2
+  trace:
+    ac_covered: [1, 2, 3, 4, 5, 6]
+    ac_gaps: []
+
+nfr_validation:
+  security:
+    status: PASS
+    notes: "마감/해제 액션 첫 줄 requireRole('ADMIN') + 미들웨어 + layout 3중 방어. yearMonth Zod 정규식 재검증(5.2 YM_RE 동일). 가드는 권한 체크 직후·DB 변경 직전 배치."
+  performance:
+    status: PASS
+    notes: "마감 상태 판정은 yearMonth @unique 인덱스 단건 조회. 사진 저장은 트랜잭션 밖, 가드는 사진 저장 전 — 고아 파일·불필요 IO 없음."
+  reliability:
+    status: PASS
+    notes: "close=upsert(멱등), reopen=updateMany(미존재월 무동작). AppError→ActionResult 일관 변환. 가드가 사진 저장 전이라 차단 시 잔여물 없음. close 멱등·미존재월 통과 테스트 존재."
+  maintainability:
+    status: PASS
+    notes: "마감 상태를 MonthlyClose 한 줄에 단일 출처화(Expense 행에 미박음). stale TODO 2곳 정리·중복 차단 없음. 가드 패턴 11곳 동일 형태로 일관. 주석·명명 표준 준수."
+
+recommendations:
+  immediate: []
+  future:
+    - action: "쓰기-과-마감 경합(TOCTOU) 완전 차단이 필요하면 assertMonthOpen 을 변경 트랜잭션 내부(tx 인자)로 이동. 현재는 트랜잭션 직전 호출 — 스토리 명세상 허용된 설계이며 위험·영향 모두 낮음(복구 가능)."
+      refs:
+        - "app/(employee)/expenses/personal/actions.ts"
+        - "lib/services/monthly-close-service.ts"
+    - action: "마감 전 경고(AC5)의 누락·중복 건수를 employeeId·category 필터와 무관한 월 전체 기준으로 별도 집계(현재 PENDING 요청 수만 월 전체). 기본 무필터 진입에서는 정확하므로 우선순위 낮음."
+      refs:
+        - "app/(admin)/admin/settlement/page.tsx"

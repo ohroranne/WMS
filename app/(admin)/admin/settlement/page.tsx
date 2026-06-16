@@ -3,7 +3,9 @@ import { prisma } from "@/lib/db";
 import { AppHeader } from "@/components/nav/AppHeader";
 import { toYearMonthKst } from "@/lib/domain/expense";
 import { getSettlementData } from "@/lib/services/settlement-service";
+import { getMonthlyCloseStatus } from "@/lib/services/monthly-close-service";
 import type { SettlementCategory } from "@/lib/domain/settlement";
+import { MonthCloseControl } from "@/components/admin/settlement/MonthCloseControl";
 import { SettlementFilters } from "@/components/admin/settlement/SettlementFilters";
 import { CategorySummaryCards } from "@/components/admin/settlement/CategorySummaryCards";
 import { EmployeeBreakdownTable } from "@/components/admin/settlement/EmployeeBreakdownTable";
@@ -57,6 +59,24 @@ export default async function SettlementPage({
 
   const data = await getSettlementData({ yearMonth, employeeId, category });
 
+  // 마감 상태(AC4·AC6) + 마감 전 경고용 미처리(PENDING) 수정·삭제 요청 수(AC5).
+  // 경고 건수는 필터와 무관한 그 달 전체 기준이라야 하므로 closeStatus·pendingCount 는
+  // employeeId·category 필터를 적용하지 않은 yearMonth 기준으로 별도 조회한다.
+  const [closeStatus, pendingRequestCount] = await Promise.all([
+    getMonthlyCloseStatus(yearMonth),
+    prisma.editRequest.count({
+      where: { status: "PENDING", expense: { yearMonth } },
+    }),
+  ]);
+  const isClosed = closeStatus?.status === "CLOSED";
+  const closedAtText = closeStatus?.closedAt
+    ? new Intl.DateTimeFormat("ko-KR", {
+        timeZone: "Asia/Seoul",
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(closeStatus.closedAt)
+    : null;
+
   return (
     <div className="flex min-h-screen flex-col bg-white">
       <AppHeader name={user.name ?? ""} role={user.role} />
@@ -76,6 +96,20 @@ export default async function SettlementPage({
             적을 수 있으니, 기간을 좁혀 다시 조회하세요.
           </p>
         )}
+
+        {/* 월 마감 컨트롤 (Story 5.3 — AC1·AC5·AC6) */}
+        <section className="mt-6">
+          <MonthCloseControl
+            yearMonth={yearMonth}
+            isClosed={isClosed}
+            closedByName={closeStatus?.closedByName ?? null}
+            closedAt={closedAtText}
+            missingEvidenceCount={data.missingEvidence.length}
+            unreceivedCount={data.unreceivedPurchases.length}
+            duplicateCount={data.duplicateGroups.length}
+            pendingRequestCount={pendingRequestCount}
+          />
+        </section>
 
         {/* 필터 바 (AC4) */}
         <section className="mt-6">

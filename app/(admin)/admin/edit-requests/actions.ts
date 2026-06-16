@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { assertMonthOpen } from "@/lib/services/monthly-close-service";
 import { toYmdKst } from "@/lib/domain/expense";
 import {
   canAdminReview,
@@ -206,6 +208,14 @@ export async function reviewEditRequest(
     return { ok: true, message: "요청을 반려했습니다." };
   }
 
+  // 마감 월 차단 (Story 5.3) — 승인(반영)만 차단. 반려는 원장·내역 무변동이라 마감 후에도 허용.
+  try {
+    await assertMonthOpen(req.expense.yearMonth);
+  } catch (e) {
+    if (e instanceof AppError) return { ok: false, message: e.message };
+    throw e;
+  }
+
   // ── 승인: 상태 전이 + 동일 서비스 함수로 재계산 ──
   const svc = toServiceExpense(req.expense);
   try {
@@ -267,6 +277,14 @@ export async function adminDeleteExpense(
     return { ok: false, message: "이미 환불·삭제된 내역입니다." };
   }
 
+  // 마감 월 차단 (Story 5.3) — 원 내역의 월이 CLOSED 면 관리자 직접 삭제 불가.
+  try {
+    await assertMonthOpen(expense.yearMonth);
+  } catch (e) {
+    if (e instanceof AppError) return { ok: false, message: e.message };
+    throw e;
+  }
+
   const svc = toServiceExpense(expense);
   try {
     await prisma.$transaction(async (tx) => {
@@ -310,6 +328,14 @@ export async function adminEditExpense(
   }
   if (expense.status !== "ACTIVE") {
     return { ok: false, message: "이미 환불·삭제된 내역입니다." };
+  }
+
+  // 마감 월 차단 (Story 5.3) — 원 내역의 월이 CLOSED 면 관리자 직접 수정 불가.
+  try {
+    await assertMonthOpen(expense.yearMonth);
+  } catch (e) {
+    if (e instanceof AppError) return { ok: false, message: e.message };
+    throw e;
   }
 
   const proposed = buildProposed(formData);

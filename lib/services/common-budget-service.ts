@@ -24,7 +24,8 @@ export async function ensureCurrentMonthCommonGrant(
 ): Promise<{ created: boolean; headcount: number; grantAmount: number }> {
   const yearMonth = toYearMonthKst(now ?? new Date());
 
-  // TODO(Epic 5): assertMonthOpen(yearMonth) — 마감 월 차단 (MonthlyClose 도입 전까지 비움, 2.6 패턴 답습).
+  // 마감 월 차단은 등록 액션 진입부의 assertMonthOpen 이 담당한다(Story 5.3, 단일 출처).
+  // 여기(GRANT 생성)는 cron 자동 지급도 호출하므로 별도 차단 로직을 두지 않는다.
 
   // 1차 조회(트랜잭션·락 밖) — 이미 있으면 트랜잭션·락 진입 비용 절감.
   const existing = await prisma.commonBudgetLedger.findFirst({

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { isMonthClosed } from "@/lib/services/monthly-close-service";
 import { toYearMonthKst } from "@/lib/domain/expense";
 import {
   computePersonalBalance,
@@ -101,6 +102,20 @@ export async function finalizePurchaseReturn(
   const finalReason = (reason?.trim() || existing.returnReason || "").trim();
   if (!finalReason) {
     return { ok: false, message: "반품 사유를 입력해 주세요." };
+  }
+
+  // 5.5) 마감 월 차단 (Story 5.3 AC4) — 반품은 원 결제(SPEND) 월의 잔액을 복원(금액 변동)하므로
+  //      그 원 결제월이 CLOSED 면 차단한다(전용 안내). 판정 기준월 = 원 SPEND 가 기록된 yearMonth.
+  //      사진 저장 전에 차단해 고아 파일을 만들지 않는다.
+  const spendRow = await prisma.personalLedger.findFirst({
+    where: { relatedRequestId: requestId, type: "SPEND" },
+    select: { yearMonth: true },
+  });
+  if (spendRow && (await isMonthClosed(spendRow.yearMonth))) {
+    return {
+      ok: false,
+      message: `${spendRow.yearMonth}월이 마감되어 반품할 수 없습니다. 해당 월을 마감 해제한 뒤 반품하세요.`,
+    };
   }
 
   // 6) 사진 저장(트랜잭션 밖, AC8) — 있을 때만. 실패 시 저장분 정리.

@@ -139,10 +139,14 @@ model EditRequest {
 
 model MonthlyClose {
   id           String      @id @default(cuid())
-  yearMonth    String      @unique
-  status       CloseStatus @default(OPEN)
-  closedById   String?
+  yearMonth    String      @unique          // "2026-05" — 마감의 단일 진실
+  status       CloseStatus @default(CLOSED) // 행은 마감 시 생성되므로 기본 CLOSED
+  closedById   String?                      // 마감 실행 관리자(soft pointer)
   closedAt     DateTime?
+  reopenedById String?                      // 마지막 해제 관리자(soft pointer, Story 5.3 AC6)
+  reopenedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 }
 
 model CronJobLog {

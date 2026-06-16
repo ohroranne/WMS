@@ -327,3 +327,27 @@ model EditRequest {
   @@index([status, createdAt]) // 관리자 대기 목록 정렬(최신순)
   @@index([expenseId])         // 동일 내역 중복 PENDING 요청 검사
 }
+
+// ─── Story 5.3: 월 마감 (수정 잠금) ─────────────────────────────────────
+// 한 달(yearMonth)의 사용 내역 등록·수정·삭제를 잠그는 "마감"의 단일 진실.
+// 행은 마감할 때 생성되므로 기본 status 는 CLOSED. 해제(reopen)는 status 를 OPEN 으로
+// 되돌리고 해제 감사 흔적(reopenedById/reopenedAt)을 남긴다. assertMonthOpen 가
+// 변경 액션 진입부에서 이 행을 보고 CLOSED 면 차단한다(잔액·예산처럼 상태를 각 Expense
+// 행에 박지 않고 한 줄로 둔다 — 단일 출처). closedById/reopenedById 는 기존 모델의
+// soft pointer 관례 답습(관계 FK 아님).
+model MonthlyClose {
+  id           String      @id @default(cuid())
+  yearMonth    String      @unique // "2026-05" — 마감의 단일 진실
+  status       CloseStatus @default(CLOSED) // 행은 마감 시 생성되므로 기본 CLOSED
+  closedById   String? // 마감 실행 관리자(soft pointer)
+  closedAt     DateTime?
+  reopenedById String? // 마지막 해제 관리자(soft pointer)
+  reopenedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+enum CloseStatus {
+  OPEN
+  CLOSED
+}

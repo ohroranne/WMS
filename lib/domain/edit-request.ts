@@ -183,7 +183,7 @@ export function validateProposedChanges(
 // 직원이 이 내역에 대해 수정·삭제를 요청할 수 있는가.
 //  - 본인(payerId === userId) 만 가능(AC2 본인 격리)
 //  - ACTIVE 내역만(이미 환불/취소(VOID)된 건 요청 불가)
-// 마감월 차단은 Story 5.3(MonthlyClose) 도입 시 액션에서 활성화(TODO(Epic 5)).
+// 마감월 차단은 요청 액션 진입부의 assertMonthOpen 이 담당한다(Story 5.3, 도메인 순수성 유지).
 export function canEmployeeRequest(
   expense: Pick<ExpenseSnapshot, "payerId" | "status">,
   userId: string,

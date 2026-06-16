@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { assertMonthOpen } from "@/lib/services/monthly-close-service";
 import {
   ALLOWED_IMAGE_MIME,
   MAX_IMAGE_BYTES,
@@ -130,8 +132,13 @@ export async function createCommonWelfareExpense(
   // 5) yearMonth 계산 — 정산·마감의 단일 기준은 결제 일자다.
   const yearMonth = toYearMonthKst(parsedDate);
 
-  // 6) 마감 월 차단 — MonthlyClose 모델 도입 시 활성화.
-  // TODO(Epic 5): assertMonthOpen(yearMonth)
+  // 6) 마감 월 차단 (Story 5.3) — 결제월이 CLOSED 면 등록 불가.
+  try {
+    await assertMonthOpen(yearMonth);
+  } catch (e) {
+    if (e instanceof AppError) return { ok: false, message: e.message };
+    throw e;
+  }
 
   // 7) 예산 산정·초과 경고 — 도메인 함수로만 판정(인라인 비교 금지).
   //    공용비는 초과해도 차단하지 않는다(경고만, 공동 예산). 회식비와 달리 규정 5.1조엔

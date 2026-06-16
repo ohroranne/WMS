@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { assertMonthOpen } from "@/lib/services/monthly-close-service";
 import { toYearMonthKst } from "@/lib/domain/expense";
 import { computePersonalBalance } from "@/lib/domain/personal-snack";
 import {
@@ -158,6 +160,15 @@ export async function payPurchaseBatch(
   const now = new Date();
   const yearMonth = toYearMonthKst(now);
   const cutoff = await resolveCutoff(now);
+
+  // 3.5) 마감 월 차단 (Story 5.3) — 결제 SPEND/RESERVE_RELEASE 가 기록될 현재 월이
+  //      CLOSED 면 일괄 결제 불가. 사진 저장 전에 차단해 고아 파일을 만들지 않는다.
+  try {
+    await assertMonthOpen(yearMonth);
+  } catch (e) {
+    if (e instanceof AppError) return { ok: false, message: e.message };
+    throw e;
+  }
 
   // 4) 사진 저장(트랜잭션 밖) — DB 락 시간 최소화. 실패 시 저장분 정리.
   const stored: StoredFile[] = [];
