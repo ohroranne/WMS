@@ -1,6 +1,7 @@
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { AppHeader } from "@/components/nav/AppHeader";
+import { PurchaseAdminNav } from "@/components/nav/PurchaseAdminNav";
 import {
   nextCutoff,
   groupRequestsByRequester,
@@ -161,6 +162,7 @@ export default async function PurchaseBatchesPage() {
   return (
     <div className="flex min-h-screen flex-col bg-white">
       <AppHeader name={user.name ?? ""} role={user.role} />
+      <PurchaseAdminNav />
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-8">
         <h2 className="text-2xl font-bold text-brand-navy">구매 취합 & 일괄 결제</h2>

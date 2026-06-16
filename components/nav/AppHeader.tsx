@@ -53,22 +53,10 @@ export function AppHeader({ name, role }: { name: string; role: Role }) {
               공동 예산
             </Link>
             <Link
-              href="/admin/purchase-batches"
-              className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
-            >
-              구매 취합
-            </Link>
-            <Link
-              href="/admin/purchase-returns"
-              className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
-            >
-              구매 반품
-            </Link>
-            <Link
               href="/admin/purchase-requests"
               className="whitespace-nowrap rounded px-3 py-1.5 hover:bg-white/10"
             >
-              구매 현황
+              구매 관리
             </Link>
             <Link
               href="/admin/edit-requests"
